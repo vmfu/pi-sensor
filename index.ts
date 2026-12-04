@@ -978,7 +978,7 @@ async function probeCore(params: ProbeParams, ctx: ExtensionContext, onStatus: (
 		if (params.questions) {
 			const round2 =
 				otherShare >= 0.2
-					? `Round 2 (Akinator, required, not optional): the other bucket holds ${otherList.length} files (${(otherShare * 100).toFixed(0)}%): ${otherList.slice(0, 20).join(", ") || "none"}. Read up to four of them (first 60 lines each) and name what they actually are, then sharpen the questions for those files only (always keep an other label) and call the sensor exactly like this, with your sharpened questions in place of the example: sensor({ source: { paths: ${JSON.stringify(otherList.slice(0, 20))} }, questions: { role: { type: "choice", instructions: "What is this script?", criteria: { label_a: "what it does", label_b: "another thing", other: "none of these" } } }, options: { list: "all" } }). Do not classify the other files by reading their heads instead. Merge the answers into your table. Stop when other plus low-confidence is under about a tenth or after three rounds.`,
+					? `Round 2 (Akinator, required, not optional): the other bucket holds ${otherList.length} files (${(otherShare * 100).toFixed(0)}%): ${otherList.slice(0, 20).join(", ") || "none"}. Read up to four of them (first 60 lines each) and name what they actually are, then sharpen the questions for those files only (always keep an other label) and call the sensor exactly like this, with your sharpened questions in place of the example: sensor({ source: { paths: ${JSON.stringify(otherList.slice(0, 20))} }, questions: { role: { type: "choice", instructions: "What is this script?", criteria: { label_a: "what it does", label_b: "another thing", other: "none of these" } } }, options: { list: "all" } }). Do not classify the other files by reading their heads instead. Merge the answers into your table. Stop when other plus low-confidence is under about a tenth or after three rounds.`
 					: `The other bucket is small (${otherList.length} files, ${(otherShare * 100).toFixed(0)}%): no round 2 is needed.`;
 			task = [
 				target,
@@ -989,7 +989,7 @@ async function probeCore(params: ProbeParams, ctx: ExtensionContext, onStatus: (
 				round2,
 				`Reading list beyond the other bucket (low-confidence items): ${readingList.join(", ") || "none"} — read the ones that matter for the question.`,
 				`Low-confidence items: ${lowList}.`,
-				`Briefing: start with the line `Sensor calls made: N` (round 1 was made by the tool; count yours), then the final taxonomy with counts, the files per label as paths, the categories you discovered in round 2 and which files taught you them, the number of sensor calls you made, what stayed uncertain, and the mandatory ${sections} lists.`,
+				`Briefing: start with the line 'Sensor calls made: N' (round 1 was made by the tool; count yours), then the final taxonomy with counts, the files per label as paths, the categories you discovered in round 2 and which files taught you them, the number of sensor calls you made, what stayed uncertain, and the mandatory ${sections} lists.`,
 			].join(NL);
 		} else {
 			task = [
