@@ -252,8 +252,10 @@ interface SensorConfig {
 	model?: string;
 	minConfidence?: number;
 	batch?: number;
-	/** Python used for scripts/sensor-convert.py, default python3. */
+	/** Python used for the converter, default python3. */
 	python?: string;
+	/** Briefing section names for the reader: "en" (Read / Not read) or "ru" (Прочитано / Не прочитано). */
+	language?: "ru" | "en";
 }
 
 function agentDir(): string {
@@ -945,6 +947,7 @@ async function probeCore(params: ProbeParams, ctx: ExtensionContext, onStatus: (
 	const requestId = randomUUID();
 	let task = params.task ?? "";
 	if (!task) {
+		const sections = loadConfig().language === "ru" ? "Прочитано (read) and Не прочитано (not read)" : "Read and Not read";
 		// Round 1 is deterministic: the sensor ranks here and the reader gets a mandatory reading list, so a cheap model cannot skip the reading step.
 		onStatus(params.questions ? "sensor: round 1 (classification)…" : "sensor: round 1 (relevance)…");
 		let readingList: string[] = [];
@@ -986,7 +989,7 @@ async function probeCore(params: ProbeParams, ctx: ExtensionContext, onStatus: (
 				round2,
 				`Reading list beyond the other bucket (low-confidence items): ${readingList.join(", ") || "none"} — read the ones that matter for the question.`,
 				`Low-confidence items: ${lowList}.`,
-				"Briefing: the final taxonomy with counts, the files per label as paths, the categories you discovered in round 2 and which files taught you them, the number of sensor calls you made, what stayed uncertain, and the mandatory Read and Not read lists.",
+				`Briefing: the final taxonomy with counts, the files per label as paths, the categories you discovered in round 2 and which files taught you them, the number of sensor calls you made, what stayed uncertain, and the mandatory ${sections} lists.`,
 			].join(NL);
 		} else {
 			task = [
@@ -996,7 +999,7 @@ async function probeCore(params: ProbeParams, ctx: ExtensionContext, onStatus: (
 				round1,
 				`Reading list: read each of these files with the read tool (first 60-80 lines) before writing anything: ${readingList.join(", ") || "the top 5-8 files of your own sensor ranking"}.`,
 				`Low-confidence items: ${lowList}. Read those that matter for the question; run further sensor rounds only for files whose role is still unclear.`,
-				"Then write the briefing exactly as your instructions require, including the Read and Not read lists.",
+				`Then write the briefing exactly as your instructions require, including the ${sections} lists.`,
 			].join(NL);
 		}
 	}

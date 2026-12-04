@@ -25,10 +25,14 @@
 		"akinator"
 	],
 	"pi": {
-		"extensions": ["./index.ts"]
+		"extensions": [
+			"./index.ts"
+		]
 	},
 	"pi-subagents": {
-		"agents": ["./agents"]
+		"agents": [
+			"./agents"
+		]
 	},
 	"files": [
 		"index.ts",
@@ -46,7 +50,9 @@
 		"node": ">=22"
 	},
 	"peerDependencies": {
-		"@earendil-works/pi-coding-agent": "*",
+		"@earendil-works/pi-coding-agent": "*"
+	},
+	"dependencies": {
 		"pi-subagents": "*"
 	}
 }
