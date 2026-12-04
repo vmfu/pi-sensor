@@ -254,8 +254,8 @@ interface SensorConfig {
 	batch?: number;
 	/** Python used for the converter, default python3. */
 	python?: string;
-	/** Briefing section names for the reader: "en" (Read / Not read) or "ru" (Прочитано / Не прочитано). */
-	language?: "ru" | "en";
+	/** Briefing language: "auto" (default, from the language of the goal or task), "en" (Read / Not read) or "ru" (Прочитано / Не прочитано); also tells the reader which language to write in. */
+	language?: "auto" | "ru" | "en";
 }
 
 function agentDir(): string {
@@ -270,6 +270,22 @@ function loadConfig(): SensorConfig {
 	} catch {
 		return {};
 	}
+}
+
+/** The reader writes for the user, so the goal text is the best evidence of the language to use: "ru" when Cyrillic is a large share of its letters. */
+function detectLanguage(text: string): "ru" | "en" {
+	let cyrillic = 0;
+	let latin = 0;
+	for (const ch of text) {
+		const code = ch.codePointAt(0) ?? 0;
+		if ((code >= 0x430 && code <= 0x44f) || code === 0x451 || (code >= 0x410 && code <= 0x42f)) cyrillic++;
+		else if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a)) latin++;
+	}
+	return cyrillic >= Math.max(20, latin / 7) ? "ru" : "en";
+}
+
+function resolveLanguage(setting: SensorConfig["language"], text: string): "ru" | "en" {
+	return setting === "ru" || setting === "en" ? setting : detectLanguage(text);
 }
 
 function storeDir(...parts: string[]): string {
@@ -947,7 +963,9 @@ async function probeCore(params: ProbeParams, ctx: ExtensionContext, onStatus: (
 	const requestId = randomUUID();
 	let task = params.task ?? "";
 	if (!task) {
-		const sections = loadConfig().language === "ru" ? "Прочитано (read) and Не прочитано (not read)" : "Read and Not read";
+		const lang = resolveLanguage(loadConfig().language, params.goal || params.task || "");
+		const sections = lang === "ru" ? "Прочитано (read) and Не прочитано (not read)" : "Read and Not read";
+		const writeIn = lang === "ru" ? "Write the briefing in Russian; keep code, paths and identifiers as they are." : "Write the briefing in English; keep code, paths and identifiers as they are.";
 		// Round 1 is deterministic: the sensor ranks here and the reader gets a mandatory reading list, so a cheap model cannot skip the reading step.
 		onStatus(params.questions ? "sensor: round 1 (classification)…" : "sensor: round 1 (relevance)…");
 		let readingList: string[] = [];
@@ -983,6 +1001,7 @@ async function probeCore(params: ProbeParams, ctx: ExtensionContext, onStatus: (
 			task = [
 				target,
 				`Question: ${params.goal}`,
+				writeIn,
 				`Classify every file with these questions (pass them verbatim to one sensor call): ${JSON.stringify(params.questions)}`,
 				"Round 1 is already done by the sensor; do not repeat it. Its summary:",
 				round1,
@@ -995,6 +1014,7 @@ async function probeCore(params: ProbeParams, ctx: ExtensionContext, onStatus: (
 			task = [
 				target,
 				`Question: ${params.goal}`,
+				writeIn,
 				"Round 1 is already done by the sensor; do not repeat it. Its summary:",
 				round1,
 				`Reading list: read each of these files with the read tool (first 60-80 lines) before writing anything: ${readingList.join(", ") || "the top 5-8 files of your own sensor ranking"}.`,
