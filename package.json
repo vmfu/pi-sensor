@@ -1,0 +1,52 @@
+{
+	"name": "pi-sensor",
+	"version": "0.1.0",
+	"description": "Decision models as a sensor for pi coding-agent sessions: typed labels and scores over hundreds of files in one call, a navigator for large trees, an Akinator-loop probe with a cheap subagent, and period timelines.",
+	"type": "module",
+	"license": "MIT",
+	"author": "vmfu",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/vmfu/pi-sensor"
+	},
+	"homepage": "https://github.com/vmfu/pi-sensor#readme",
+	"bugs": "https://github.com/vmfu/pi-sensor/issues",
+	"keywords": [
+		"pi-package",
+		"pi-extension",
+		"pi",
+		"pi-coding-agent",
+		"sensor",
+		"decision-models",
+		"classifier",
+		"triage",
+		"relevance",
+		"subagent",
+		"akinator"
+	],
+	"pi": {
+		"extensions": ["./index.ts"]
+	},
+	"pi-subagents": {
+		"agents": ["./agents"]
+	},
+	"files": [
+		"index.ts",
+		"bin/",
+		"agents/",
+		"README.md",
+		"LICENSE",
+		"CHANGELOG.md"
+	],
+	"bin": {
+		"sensor-convert": "./bin/sensor-convert.py",
+		"sensor-convert-tests": "./bin/sensor-convert-tests.py"
+	},
+	"engines": {
+		"node": ">=22"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": "*",
+		"pi-subagents": "*"
+	}
+}
