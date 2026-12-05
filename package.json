@@ -44,7 +44,8 @@
 	],
 	"bin": {
 		"sensor-convert": "./bin/sensor-convert.py",
-		"sensor-convert-tests": "./bin/sensor-convert-tests.py"
+		"sensor-convert-tests": "./bin/sensor-convert-tests.py",
+		"session-turns": "./bin/session-turns.py"
 	},
 	"engines": {
 		"node": ">=22"
