@@ -6,6 +6,7 @@
 - Heavy-file policy: whole-file adapters (PDF, OOXML, parquet, tables, video) refuse files over `SENSOR_CONVERT_HEAVY_MB` (default 256) with the content name and two ways forward — one chunk or a thinned sample; long recordings are spectrogrammed for their first 60 s and say so; durations come from the container headers; binary pictures read only the head and sparse windows.
 - `sensor_probe` passes the target to the reader together with a free-form task (the reader does not see the tool arguments).
 - Skill rule 9: content routing, speech | music | tone | noise for spectrograms, transcription through the setup's `stt.mjs`, the heavy-file rule.
+- Conversion cache: a refusal (`unsupported`) is never cached, and the cache key carries the converter's mtime — a newer converter takes effect at once instead of replaying old refusals (found live: 12 stale "no adapter for extensionless files" answers survived the upgrade).
 - Tests: extensionless copies route to the same adapters, a fake PE is recognised, a heavy PDF is refused with the proposals while a heavy binary still gets its picture.
 ## 0.3.1 - 2026-12-07
 
