@@ -1788,3 +1788,5 @@ const sensorCommand = async (args: string, ctx: ExtensionCommandContext): Promis
 			return "Usage: /sensor probe <path> [include=<regex>] [exclude=<regex>] <goal> | stats | truth <batch> <question> <item>=<value> ... | clear | models";
 	}
 };
+
+// Type-check: npm install && npx tsc -p tsconfig.json (devDependencies pin the types pi 1.7.0 ships).
