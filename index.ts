@@ -696,7 +696,7 @@ async function runSensor(params: Params, registry: Registry, cfg: SensorConfig, 
 					return;
 				}
 				writeFileSync(join(outDir, ".done"), run.out, "utf-8");
-			}
+			} else convertedCached += 1;
 			for (const record of readdirSync(outDir).filter((n) => n.endsWith(".txt")).sort()) {
 				const recordPath = join(outDir, record);
 				sampleOverride.set(recordPath, readFileSync(recordPath, "utf-8"));
@@ -965,7 +965,7 @@ export default function (pi: ExtensionAPI): void {
 		description: "Print the raw entries of one turn of a pi session transcript (user text, assistant texts, tool calls with arguments, tool results): what you read to verify a label or a claim that the sensor made about a turn. Give a turn number or a start timestamp.",
 		promptSnippet: "Raw entries of one session turn, for verifying sensor labels by reading",
 		promptGuidelines: ["Use sensor_window to verify every flagged turn of a sensor pass with preset agent_turn before reporting it: read the raw turn and quote the line that confirms or refutes the label."],
-		outputSchema: Type.Object({ session: Type.String(), turns: Type.Array(Type.Object({ turn: Type.Number(), start: Type.String(), stop: Type.String() })) }),
+		outputSchema: Type.Object({ session: Type.String(), turns: Type.Array(Type.Object({ turn: Type.Number(), start: Type.String(), stop: Type.String() })), text: Type.String() }),
 		parameters: Type.Object({
 			session: Type.String({ description: "Session file or a directory of *.jsonl session files" }),
 			turn: Type.Optional(Type.Number({ description: "Turn number as in the records (1-based)" })),
@@ -983,7 +983,7 @@ export default function (pi: ExtensionAPI): void {
 			const run = await runHelper(args, loadConfig().python ?? "python3", 60_000);
 			const turns = [...run.out.matchAll(/^=== turn-(\d+)\s+start (\S+)Z\s+stop (\S+)/gm)].map((m) => ({ turn: Number(m[1]), start: m[2], stop: m[3] }));
 			const text = run.code === 0 ? run.out : `sensor_window failed: ${(run.err || run.out).trim().slice(0, 400)}`;
-			return { content: [{ type: "text", text }], details: { turns }, structuredContent: { session: p.session, turns } };
+			return { content: [{ type: "text", text }], details: { turns }, structuredContent: { session: p.session, turns, text } };
 		},
 	});
 	pi.registerTool({
@@ -992,7 +992,7 @@ export default function (pi: ExtensionAPI): void {
 		description: "Deterministic progress audit of a pi session against its repository: for every user turn its time window, stop reason, the commits inside it, the files they changed by kind (code, tests, documentation, data, configuration) and the declared `Progress: ...; artifact: ...` line; then the streaks of turns whose artifact is not one of the declared kinds. No model involved. Defaults: the current session and the current working directory.",
 		promptSnippet: "Turn-by-turn progress audit from git and declared progress lines; finds streaks without a declared artifact",
 		promptGuidelines: ["Use sensor_progress every few turns of a /goal run and before reporting completion: when it shows a streak of turns without a declared artifact kind at or above the threshold, self-correct or goal_wait as the goal discipline says."],
-		outputSchema: Type.Object({ turns: Type.Number(), commits: Type.Number(), declared_kinds: Type.Array(Type.String()), threshold: Type.Number(), streaks: Type.Array(Type.Object({ from_turn: Type.Number(), to_turn: Type.Number(), length: Type.Number(), breaches_threshold: Type.Boolean(), artifacts: Type.Array(Type.String()) })) }),
+		outputSchema: Type.Object({ turns: Type.Number(), commits: Type.Number(), declared_kinds: Type.Array(Type.String()), threshold: Type.Number(), streaks: Type.Array(Type.Object({ from_turn: Type.Number(), to_turn: Type.Number(), length: Type.Number(), breaches_threshold: Type.Boolean(), artifacts: Type.Array(Type.String()) })), rows: Type.Array(Type.Any()), text: Type.String() }),
 		parameters: Type.Object({
 			session: Type.Optional(Type.String({ description: "Session file or directory; default: the current session" })),
 			repo: Type.Optional(Type.String({ description: "Repository for git data; default: cwd. An empty string omits git data" })),
@@ -1021,8 +1021,9 @@ export default function (pi: ExtensionAPI): void {
 				lines.push(`streaks without a declared artifact (threshold ${data.threshold}, kinds: ${data.declared_kinds.join(", ") || "none declared"}):`);
 				for (const s of data.streaks) lines.push(`  turns ${s.from_turn}-${s.to_turn} (${s.length}) ${s.breaches_threshold ? "BREACH" : ""} artifacts: ${s.artifacts.slice(0, 8).join(", ")}${s.artifacts.length > 8 ? " …" : ""}`);
 			} else lines.push(`no streaks without a declared artifact (threshold ${data.threshold}, kinds: ${data.declared_kinds.join(", ") || "none declared"})`);
-			const structured = { turns: data.turns, commits: data.commits, declared_kinds: data.declared_kinds, threshold: data.threshold, streaks: data.streaks };
-			return { content: [{ type: "text", text: lines.join(NL) }], details: { rows: data.rows, ...structured }, structuredContent: structured };
+			const table = lines.join(NL);
+			const structured = { turns: data.turns, commits: data.commits, declared_kinds: data.declared_kinds, threshold: data.threshold, streaks: data.streaks, rows: data.rows, text: table };
+			return { content: [{ type: "text", text: table }], details: structured, structuredContent: structured };
 		},
 	});
 	pi.registerTool({
