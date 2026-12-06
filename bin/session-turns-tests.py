@@ -37,8 +37,8 @@ def write(path, lines):
     return path
 
 
-def run_progress(session):
-    out = subprocess.run([PY, SCRIPT, "progress", "--session", session], capture_output=True, text=True, encoding="utf-8")
+def run_progress(session, input=None):
+    out = subprocess.run([PY, SCRIPT, "progress", "--session", session], capture_output=True, text=True, encoding="utf-8", input=input)
     return out.returncode, out.stdout.strip(), out.stderr.strip()
 
 
@@ -87,6 +87,17 @@ def main():
         rows = data.get("rows", [])
         check(code == 0 and data.get("turns") == 2, f"progress mode on a tiny session ({data.get('turns')} turns, exit {code}) {err[-120:]}")
         check(bool(rows) and (rows[0].get("progress") or {}).get("artifact") == "code", f"the progress line is parsed ({json.dumps(rows[0].get('progress')) if rows else 'no rows'})")
+        # the live branch handed over on stdin: the same entries, the same audit, without a session file
+        code, out, err = run_progress("-", input="".join(json.dumps(e) + chr(10) for e in [
+            entry("user", "do it", "2026-12-06T10:00:00.000Z"),
+            entry("assistant", "Progress: tasks_verified = 1/10 (was 0/10); artifact: code", "2026-12-06T10:00:05.000Z"),
+            entry("user", "next", "2026-12-06T10:01:00.000Z"),
+            entry("assistant", "done", "2026-12-06T10:01:05.000Z"),
+        ]))
+        data = json.loads(out) if code == 0 else {}
+        live_turns = data.get("turns")
+        live_first = ((data.get("rows") or [{}])[0].get("progress") or {}).get("artifact")
+        check(code == 0 and live_turns == 2 and live_first == "code", f"progress from the live branch on stdin ({live_turns} turns, exit {code}) {err[-120:]}")
 
     print("all checks passed" if not failures else f"{failures} check(s) failed")
     return 1 if failures else 0

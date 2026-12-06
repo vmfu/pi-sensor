@@ -36,6 +36,7 @@ The `sensor` package turns a decision model into an instrument: it answers close
 
 Point `sensor` at a session file or the sessions directory (`source.repo` verifies commit hashes); it expands into one record per user turn. Then `sensor_progress` for the deterministic view, `sensor_probe` with `preset: agent_turn` for verified conduct labels, `sensor_window` for any single turn.
 
+- `sensor_progress` without `session` audits the live branch of this session from memory, turns not yet written to the session file included; pass `session` to audit another session or a file.
 ## Recipes for codemode
 
 - Change impact with relevance: `change_impact({ symbol, filePath, question })` from the cartographer, or `lsp_callers` yourself, then `sensor({ source: { paths }, preset: "relevance", options: { goal } })` over the caller files.

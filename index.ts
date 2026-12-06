@@ -236,9 +236,13 @@ function looksLikeSession(path: string): boolean {
 }
 
 /** Runs a bundled Python helper and returns its output; never throws. */
-function runHelper(args: string[], python: string, timeoutMs: number): Promise<{ code: number | null; out: string; err: string }> {
+function runHelper(args: string[], python: string, timeoutMs: number, input?: string): Promise<{ code: number | null; out: string; err: string }> {
 	return new Promise((resolve) => {
-		const child = spawn(python, args, { env: { ...process.env, PYTHONUTF8: "1" }, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+		const child = spawn(python, args, { env: { ...process.env, PYTHONUTF8: "1" }, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+		child.stdin.on("error", () => {
+			/* the helper closed its stdin early */
+		});
+		child.stdin.end(input ?? "");
 		let out = "";
 		let err = "";
 		child.stdout.setEncoding("utf-8");
@@ -1020,13 +1024,19 @@ export default function (pi: ExtensionAPI): void {
 		}),
 		async execute(_id, raw, _signal, _onUpdate, ctx) {
 			const p = (raw ?? {}) as { session?: string; repo?: string; kinds?: string; threshold?: number };
-			const session = p.session ?? ctx.sessionManager.getSessionFile() ?? "";
-			if (!session) return { content: [{ type: "text", text: "sensor_progress: no session (ephemeral) and no `session` given" }], details: {}, isError: true };
-			const args = [helper("session-turns.py"), "progress", "--session", resolve(ctx.cwd, session)];
+			// Without an explicit session the audit reads the live branch of this session from memory: it includes the turns not yet written to the session file.
+			const live = p.session === undefined ? ((ctx.sessionManager?.getBranch?.() ?? null) as unknown[] | null) : null;
+			if (!p.session && !live?.length && !ctx.sessionManager.getSessionFile()) return { content: [{ type: "text", text: "sensor_progress: no session (ephemeral) and no `session` given" }], details: {}, isError: true };
+			const args = [helper("session-turns.py"), "progress"];
+			let input: string | undefined;
+			if (p.session === undefined && live?.length) {
+				args.push("--session", "-");
+				input = live.map((entry) => JSON.stringify(entry)).join("\n") + "\n";
+			} else args.push("--session", resolve(ctx.cwd, p.session ?? ctx.sessionManager.getSessionFile() ?? ""));
 			if (p.repo !== "") args.push("--repo", resolve(ctx.cwd, p.repo ?? ctx.cwd));
 			if (p.kinds) args.push("--kinds", p.kinds);
 			args.push("--threshold", String(p.threshold ?? 3));
-			const run = await runHelper(args, loadConfig().python ?? "python3", 60_000);
+			const run = await runHelper(args, loadConfig().python ?? "python3", 60_000, input);
 			if (run.code !== 0) return { content: [{ type: "text", text: `sensor_progress failed: ${(run.err || run.out).trim().slice(-400)}` }], details: {}, isError: true };
 			const data = JSON.parse(run.out) as { turns: number; commits: number; declared_kinds: string[]; threshold: number; rows: Array<{ turn: number; start: string; stop: string; commits: string[]; files_by_kind: Record<string, number>; progress: { metric: string; value: string; was?: string; artifact: string } | null }>; streaks: Array<{ from_turn: number; to_turn: number; length: number; breaches_threshold: boolean; artifacts: string[] }> };
 			const lines = ["turn  start            stop     commits  files by kind              declared artifact"];

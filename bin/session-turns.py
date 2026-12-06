@@ -7,7 +7,7 @@ Modes
             natural-language keyword features (the decision model reads the answer text itself).
   window    --session <file> (--turn N | --start <ISO8601> [--end <ISO8601>]) [--width N]
             raw entries of one turn, for verification by hand or by the reader subagent.
-  progress  --session <file|dir> [--repo <dir>] [--kinds code,tests] [--threshold 3]
+  progress  --session <file|dir|-> [--repo <dir>] [--kinds code,tests] [--threshold 3]
             JSON: per turn its window, commits, changed files by kind, the declared progress line and stop
             reason; streaks of turns whose artifact is not a declared kind.
 
@@ -97,7 +97,14 @@ def kind_of(path):
 
 
 def load_entries(session):
-    """Entries of a session: a named file is read whole; a session directory contributes its run transcripts above a size floor."""
+    """Entries of a session: a named file is read whole; a session directory contributes its run transcripts above a size floor;
+    "-" reads entries from stdin, one JSON object per line (the live branch a tool hands over)."""
+    if session == "-":
+        return [
+            entry
+            for entry in (json.loads(line) for line in sys.stdin if line.strip())
+            if isinstance(entry, dict)
+        ]
     session = session.rstrip("/\\")
     members = []
     if os.path.isdir(session):
