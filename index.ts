@@ -632,13 +632,20 @@ async function runSensor(params: Params, registry: Registry, cfg: SensorConfig, 
 	const converts = unique.filter((f) => f.kind === "convert");
 	let convertedCached = 0;
 	const convDir = storeDir("converted");
+	// The cache key carries the converter's own mtime: a newer converter (new adapters, new routing) takes effect at once for every file.
+	let converterStamp = "";
+	try {
+		converterStamp = String(statSync(helper("sensor-convert.py")).mtimeMs);
+	} catch {
+		/* no converter: nothing to stamp */
+	}
 	if (converts.length) {
 		await pool(converts.map((f) => async () => {
 			const ext = extname(f.path).toLowerCase() || "(none)";
 			const normPath = f.path.split(String.fromCharCode(92)).join("/");
-			// Conversion is expensive (ffmpeg, pdf): cache the adapter result by content identity (path, mtime, size).
+			// Conversion is expensive (ffmpeg, pdf): cache the adapter result by content identity (path, mtime, size) and the converter version (mtime).
 			const stat = statSync(f.path);
-			const cacheFile = join(convDir, `${sha(`${normPath}|${stat.mtimeMs}|${stat.size}`)}.json`);
+			const cacheFile = join(convDir, `${sha(`${normPath}|${stat.mtimeMs}|${stat.size}|${converterStamp}`)}.json`);
 			let result: ConvertResult;
 			let cached = false;
 			if (options.cache !== false && existsSync(cacheFile)) {
@@ -657,7 +664,8 @@ async function runSensor(params: Params, registry: Registry, cfg: SensorConfig, 
 			} else {
 				result = await convertFile(normPath, cfg.python ?? "python3");
 			}
-			if (!cached && options.cache !== false) {
+			if (!cached && options.cache !== false && result.kind !== "unsupported") {
+				// a refusal is never cached: the next converter version may know the format, and the file may change
 				try {
 					writeFileSync(cacheFile, JSON.stringify(result), "utf-8");
 				} catch {
