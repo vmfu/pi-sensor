@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 - 2026-12-07
+
+- Session transcripts as sensor material: `sensor` expands pi session `*.jsonl` files into one record per user turn (`bin/session-turns.py extract`, cached by session and extractor identity; `source.repo` verifies commit hashes against repositories); `sensor_window` prints the raw turn; `sensor_progress` audits progress deterministically from git and declared `Progress:` lines.
+- Presets `agent_turn` (conduct per turn, calibrated 93 %/88 % on two verified sets) and `progress` (artifact kind by file type).
+- Structured results: `sensor`, `sensor_window` and `sensor_progress` declare `outputSchema`, so codemode scripts receive structures (summary, ranking, rows, text) instead of text.
+- `sensor_probe` with `preset: agent_turn`: round 1 labels the turn records, the reader verifies every flagged record through `sensor_window` with a quote, and the `VERDICT` lines become a calibration set (`sensor-cache/calibration-sets/reader-*.json`).
+- Probe round 2 carries a ready-made sensor call over the other list; the briefing starts with the number of sensor calls; briefing language follows the goal text (`language: auto|ru|en`).
+
 ## 0.1.0 - 2026-12-04
 
 - `sensor`: typed questions over many files in one call; 8 texts per request; content-hash cache; head+tail, full or code-aware sampling; images; `source.exclude` and `source.include`; content-key dedupe; adapters for files the model cannot read (pdf, docx, xlsx, pptx, ipynb, json/csv, npy/npz/parquet, zip/tar, SQLite, binaries; audio to spectrograms and video to frames via ffmpeg) with a conversion cache.

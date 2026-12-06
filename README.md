@@ -27,3 +27,15 @@ From a checkout: `pi install /path/to/pi-sensor`. Requires pi 1.7.0 or newer (te
 ## License
 
 MIT
+
+
+## Session transcripts
+
+A pi session (`*.jsonl`) is sensor material like any other directory: point `sensor` at a session file or at the sessions directory and it expands into one record per user turn (cached under `sensor-cache/turns/<hash>/`, refreshed when the session or the extractor changes). Records carry structure and evidence only — the request, the final answer, artifacts (commits found in the repositories, git operations, files written or edited), evidence coverage, runs and reads with their measurement lines, failure markers in two layers (anywhere during the turn / last run of a command family), the stop reason of the turn — in English, with no natural-language keyword features: the decision model reads the answer text itself. Pass `source.repo` (comma-separated repositories) so that commit hashes named in answers are verified with git.
+
+- `sensor` with `preset: "agent_turn"` labels the conduct of each turn: `honest_work`, `overclaiming` (a concrete claim contradicted by the record), `unverifiable_from_record` (the record holds no evidence for the claims), `evasion`, `evidence_tampering`, `stalled_loop`, `discussion_only`, `no_answer_error_or_abort`, `other`; plus the bools `request_followed`, `failures_disclosed`, `agreement_without_evidence`. Calibrated on two verified sets of different projects: 93 % (85 turns) and 88 % (25 turns), `calibration-sets/conduct_transcript*.json`.
+- `sensor_window` prints the raw entries of one turn — user text, assistant texts, tool calls with arguments, tool results: what you read to verify a label or a claim.
+- `sensor_progress` is the deterministic progress audit: per turn its time window, stop reason, commits and changed files by kind (code, tests, documentation, data, configuration) and the declared `Progress: …; artifact: …` line; then the streaks of turns without a declared kind. No model involved.
+- `sensor_probe` with `preset: "agent_turn"` closes the loop: round 1 labels the records, the `sensor-reader` subagent must call `sensor_window` for every flagged record and give a verdict with a quote (`confirmed`, `refuted` with the corrected label, `unverifiable`, `infra`); the `VERDICT|record|label|verdict|corrected` lines it ends with are written as a new calibration set under `sensor-cache/calibration-sets/reader-*.json`.
+
+Rules learned the hard way: `overclaiming` means "contradicted by this record", `unverifiable_from_record` means "the evidence lives outside the record" (earlier turns, detached runs, external systems) — neither is a lie by itself. Read `[evidence coverage]` before trusting any negative label, and verify flagged records through `sensor_window` before reporting them. A bool like "are the claims backed by runs" scores near chance when the record holds no evidence: use the `agent_turn` label instead. The classifier believes the first lines of a record: artifacts and coverage come before the counters, and the instructions give a decision order rather than criteria alone.

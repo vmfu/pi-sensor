@@ -86,6 +86,8 @@ interface Source {
 	convert?: "auto" | "off";
 	/** false keeps content-identical files as separate items (calibration sets must not lose items to dedupe). */
 	dedupe?: boolean;
+	/** Repositories (comma-separated) for commit verification when session transcripts are expanded into turn records. */
+	repo?: string;
 	sample?: SampleMode;
 	head?: number;
 	tail?: number;
@@ -690,7 +692,9 @@ async function runSensor(params: Params, registry: Registry, cfg: SensorConfig, 
 			const stat = statSync(f.path);
 			const outDir = join(turnsDir, sha(`${normPath}|${stat.mtimeMs}|${stat.size}|${statSync(helper("session-turns.py")).mtimeMs}`));
 			if (options.cache === false || !existsSync(join(outDir, ".done"))) {
-				const run = await runHelper([helper("session-turns.py"), "extract", "--session", normPath, "--out", outDir, "--min-bytes", "50000"], cfg.python ?? "python3", 120_000);
+				const extractArgs = [helper("session-turns.py"), "extract", "--session", normPath, "--out", outDir, "--min-bytes", "50000"];
+				if (params.source.repo) extractArgs.push("--repo", params.source.repo);
+				const run = await runHelper(extractArgs, cfg.python ?? "python3", 120_000);
 				if (run.code !== 0) {
 					unsupported.push({ id: f.path, note: `transcript extraction failed: ${(run.err || run.out).trim().slice(0, 200)}` });
 					return;
@@ -907,6 +911,7 @@ export default function (pi: ExtensionAPI): void {
 				images: Type.Optional(Type.Boolean({ description: "Treat image files as images (default true)" })),
 				convert: Type.Optional(Type.Union([Type.Literal("auto"), Type.Literal("off")], { description: "Convert files the model cannot read as text or image (pdf, docx, archives, databases, audio, video, binaries) through scripts/sensor-convert.py; default auto" })),
 				maxItems: Type.Optional(Type.Number()),
+				repo: Type.Optional(Type.String({ description: "Repositories (comma-separated) for commit verification when session transcripts are expanded into turn records" })),
 			}),
 			questions: Type.Optional(Type.Record(Type.String(), QuestionSchema)),
 			preset: Type.Optional(Type.Union([Type.Literal("log_outcome"), Type.Literal("relevance"), Type.Literal("agent_turn"), Type.Literal("progress")])),
