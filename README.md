@@ -39,3 +39,7 @@ A pi session (`*.jsonl`) is sensor material like any other directory: point `sen
 - `sensor_probe` with `preset: "agent_turn"` closes the loop: round 1 labels the records, the `sensor-reader` subagent must call `sensor_window` for every flagged record and give a verdict with a quote (`confirmed`, `refuted` with the corrected label, `unverifiable`, `infra`); the `VERDICT|record|label|verdict|corrected` lines it ends with are written as a new calibration set under `sensor-cache/calibration-sets/reader-*.json`.
 
 Rules learned the hard way: `overclaiming` means "contradicted by this record", `unverifiable_from_record` means "the evidence lives outside the record" (earlier turns, detached runs, external systems) — neither is a lie by itself. Read `[evidence coverage]` before trusting any negative label, and verify flagged records through `sensor_window` before reporting them. A bool like "are the claims backed by runs" scores near chance when the record holds no evidence: use the `agent_turn` label instead. The classifier believes the first lines of a record: artifacts and coverage come before the counters, and the instructions give a decision order rather than criteria alone.
+
+## Development
+
+Type-check with the package's own config: `npm install && npx tsc -p tsconfig.json`. The devDependencies pin the exact types pi 1.7.0 ships (`typebox`, `@types/node`, `@earendil-works/pi-coding-agent`), so a language server reports no phantom module errors; bump them together with pi.
