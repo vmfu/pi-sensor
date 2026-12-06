@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `session-turns.py`: `load_entries` keeps object entries only (a line that parses into a list or a scalar no longer breaks `split_turns`), reads a named session file whole however small, and applies the 50 KB floor only to run transcripts inside a session directory (branched sessions: `*/run-*/*.jsonl`, plus the sibling flat file). `bin/session-turns-tests.py` checks this on synthetic sessions.
+- `sensor_progress`, `sensor_window`: an extractor failure shows the end of the traceback (the exception line) instead of its head.
 ## 0.3.0 - 2026-12-07
 
 - The method ships with the package: the `sensor` skill (`skills/sensor/SKILL.md`: rules, presets, reading labels, transcripts, calibration, codemode recipes) and an always-on prompt section `sensor` registered in `before_agent_start`, so the operator's AGENTS.md keeps machine facts only.

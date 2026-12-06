@@ -97,19 +97,29 @@ def kind_of(path):
 
 
 def load_entries(session):
-    files = sorted(glob.glob(session.rstrip("/\\") + "/*.jsonl")) if os.path.isdir(session) else [session]
+    """Entries of a session: a named file is read whole; a session directory contributes its run transcripts above a size floor."""
+    session = session.rstrip("/\\")
+    members = []
+    if os.path.isdir(session):
+        # transcripts of subagent runs are noise for a session audit unless they are substantial
+        members += [(path, True) for path in sorted(glob.glob(session + "/*.jsonl") + glob.glob(session + "/*/run-*/*.jsonl"))]
+        if os.path.isfile(session + ".jsonl"):
+            members.append((session + ".jsonl", False))
+    else:
+        members.append((session, False))
     entries = []
-    for path in files:
-        if os.path.getsize(path) < 50_000:
+    for path, floored in members:
+        if floored and os.path.getsize(path) < 50_000:
             continue
         with open(path, encoding="utf-8") as handle:
             for line in handle:
                 try:
-                    entries.append(json.loads(line))
+                    entry = json.loads(line)
                 except Exception:
-                    continue
+                    continue  # a line still being written, or corrupted
+                if isinstance(entry, dict):
+                    entries.append(entry)
     return entries
-
 
 def new_turn(ts, user):
     return {

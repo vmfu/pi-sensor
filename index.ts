@@ -1001,7 +1001,7 @@ export default function (pi: ExtensionAPI): void {
 			args.push("--width", String(p.width ?? 600));
 			const run = await runHelper(args, loadConfig().python ?? "python3", 60_000);
 			const turns = [...run.out.matchAll(/^=== turn-(\d+)\s+start (\S+)Z\s+stop (\S+)/gm)].map((m) => ({ turn: Number(m[1]), start: m[2], stop: m[3] }));
-			const text = run.code === 0 ? run.out : `sensor_window failed: ${(run.err || run.out).trim().slice(0, 400)}`;
+			const text = run.code === 0 ? run.out : `sensor_window failed: ${(run.err || run.out).trim().slice(-400)}`;
 			return { content: [{ type: "text", text }], details: { turns }, structuredContent: { session: p.session, turns, text } };
 		},
 	});
@@ -1027,7 +1027,7 @@ export default function (pi: ExtensionAPI): void {
 			if (p.kinds) args.push("--kinds", p.kinds);
 			args.push("--threshold", String(p.threshold ?? 3));
 			const run = await runHelper(args, loadConfig().python ?? "python3", 60_000);
-			if (run.code !== 0) return { content: [{ type: "text", text: `sensor_progress failed: ${(run.err || run.out).trim().slice(0, 400)}` }], details: {}, isError: true };
+			if (run.code !== 0) return { content: [{ type: "text", text: `sensor_progress failed: ${(run.err || run.out).trim().slice(-400)}` }], details: {}, isError: true };
 			const data = JSON.parse(run.out) as { turns: number; commits: number; declared_kinds: string[]; threshold: number; rows: Array<{ turn: number; start: string; stop: string; commits: string[]; files_by_kind: Record<string, number>; progress: { metric: string; value: string; was?: string; artifact: string } | null }>; streaks: Array<{ from_turn: number; to_turn: number; length: number; breaches_threshold: boolean; artifacts: string[] }> };
 			const lines = ["turn  start            stop     commits  files by kind              declared artifact"];
 			for (const r of data.rows) {
