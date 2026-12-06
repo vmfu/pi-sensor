@@ -1278,7 +1278,7 @@ async function probeCore(params: ProbeParams, ctx: ExtensionContext, onStatus: (
 			if (params.preset === "agent_turn" && text) {
 				// The reader ends with VERDICT|record|label|verdict|corrected lines: they become a calibration set of verified labels.
 				const items = [...text.matchAll(/^VERDICT\|([^|\n]+)\|([^|\n]+)\|([^|\n]+)\|([^|\n]*)\s*$/gm)].map((m) => ({ name: m[1].trim(), sensor: m[2].trim(), verdict: m[3].trim().toLowerCase(), corrected: m[4].trim() }));
-				const expected = items.filter((it) => it.verdict === "confirmed" || it.verdict === "refuted").map((it) => ({ path: transcriptRecords.get(it.name) ?? it.name, expected: it.verdict === "refuted" && it.corrected && it.corrected !== "-" ? it.corrected : it.sensor }));
+				const expected = items.filter((it) => it.verdict === "confirmed" || it.verdict === "refuted").map((it) => ({ path: transcriptRecords.get(it.name) ?? [...transcriptRecords.values()].find((id) => id.endsWith(it.name) || id.endsWith(it.name + ".txt")) ?? it.name, expected: it.verdict === "refuted" && it.corrected && it.corrected !== "-" ? it.corrected : it.sensor }));
 				if (expected.length) {
 					writeFileSync(verdictsPath, JSON.stringify({ preset: "agent_turn", question: "conduct", goal: `Reader verdicts of ${new Date().toISOString()} over ${params.target}`, items: expected }, null, 1), "utf-8");
 					verdictNote = `reader verdicts: ${items.length} records (${items.filter((i) => i.verdict === "confirmed").length} confirmed, ${items.filter((i) => i.verdict === "refuted").length} refuted, ${items.filter((i) => i.verdict === "unverifiable").length} unverifiable, ${items.filter((i) => i.verdict === "infra").length} infra) → ${verdictsPath}`;
