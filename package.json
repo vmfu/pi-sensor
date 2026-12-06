@@ -27,6 +27,9 @@
 	"pi": {
 		"extensions": [
 			"./index.ts"
+		],
+		"skills": [
+			"./skills"
 		]
 	},
 	"pi-subagents": {
@@ -37,6 +40,7 @@
 	"files": [
 		"index.ts",
 		"bin/",
+		"skills/",
 		"agents/",
 		"README.md",
 		"LICENSE",

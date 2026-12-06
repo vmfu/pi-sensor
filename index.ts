@@ -887,8 +887,20 @@ const QuestionSchema = Type.Union([
 	Type.Object({ type: Type.Literal("bool"), instructions: Type.String(), criteria: Type.Object({ true: Type.String(), false: Type.String() }) }),
 ]);
 
+/** Always-on method while the package is loaded; the `sensor` skill carries the details. */
+const SENSOR_SECTION = [
+	"Use the sensor for breadth, never for depth:",
+	"- sensor: typed labels and scores over many items at once (presets relevance, log_outcome, agent_turn, progress; custom questions need an exhaustive taxonomy). Verify flagged items before reporting them: overclaiming = contradicted by the record, unverifiable_from_record = evidence outside the record.",
+	"- sensor_navigate before sensor_probe on a whole repository; sensor_probe for a written briefing (preset agent_turn verifies flagged turns through sensor_window).",
+	"- sensor_progress for the deterministic progress audit of a session; sensor_window to read one raw turn.",
+	"- Ground-truth a few items before trusting a new question; relevance scores are a ranking, not an absolute. The `sensor` skill has the method.",
+].join(String.fromCharCode(10));
 export default function (pi: ExtensionAPI): void {
 	piRef = pi;
+	pi.on("before_agent_start", (event) => {
+		const options = (event as { systemPromptOptions?: { sections?: Record<string, string> } }).systemPromptOptions;
+		if (options?.sections && typeof options.sections === "object") options.sections.sensor = SENSOR_SECTION;
+	});
 	const registryOf = (ctx: ExtensionContext): Registry => ctx.modelRegistry as unknown as Registry;
 
 	pi.registerTool({
