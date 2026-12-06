@@ -3,7 +3,6 @@
 ## 0.3.1 - 2026-12-07
 
 - `sensor_progress` without `session` audits the live branch of the session from memory (entries handed to the extractor on stdin), so turns not yet written to the session file are audited too.
-
 - `session-turns.py`: `load_entries` keeps object entries only (a line that parses into a list or a scalar no longer breaks `split_turns`), reads a named session file whole however small, and applies the 50 KB floor only to run transcripts inside a session directory (branched sessions: `*/run-*/*.jsonl`, plus the sibling flat file). `bin/session-turns-tests.py` checks this on synthetic sessions.
 - `sensor_progress`, `sensor_window`: an extractor failure shows the end of the traceback (the exception line) instead of its head.
 ## 0.3.0 - 2026-12-07
