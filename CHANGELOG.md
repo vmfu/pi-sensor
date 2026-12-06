@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 - 2026-12-07
+
+- `source.splitBy: "heading"`: Markdown files become one item per section (ATX headings; ids `path#heading@line`, lines pointing into the original file); the cache key carries the section text.
+- Preset `md_quality`: importance (1-5), action (keep | summarize | merge | archive | unsure), kind (requirement | decision | howto | status | changelog | todo | discussion | other) for the sections of a project's markdown; cartograph's `md_audit` joins it with deterministic duplication.
+- Cache is per item instead of per batch: an edit re-asks only the items whose text changed; `calls` counts live model calls.
+- `test/split.test.mjs`: 17 assertions through a fake registry (splitter, ids, states, cache sensitivity).
+
 ## 0.3.2 - 2026-12-07
 
 - `sensor-convert.py` routes by content when the extension says nothing: magic bytes from the first kilobyte send images and audio to the model as pictures, list archives and containers, decompress compressed streams for the first 8 MB and read what is inside, and turn a binary without a signature (raw IQ, executables, unknown data) into a byte-stream spectrogram whose note carries the hex head, byte statistics and strings.

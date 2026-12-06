@@ -75,7 +75,7 @@ async function resolveModel(registry: Registry, ref: string): Promise<ModelLike>
 }
 
 type SampleMode = "headTail" | "full" | "smart";
-type PresetName = "log_outcome" | "relevance" | "agent_turn" | "progress";
+type PresetName = "log_outcome" | "relevance" | "agent_turn" | "progress" | "md_quality";
 
 interface Source {
 	paths?: string[];
@@ -94,6 +94,8 @@ interface Source {
 	maxChars?: number;
 	images?: boolean;
 	maxItems?: number;
+	/** `heading`: Markdown files become one item per section (ATX headings); ids are `path#heading@line`. */
+	splitBy?: "heading";
 }
 
 interface Options {
@@ -314,6 +316,23 @@ const PRESETS: Record<PresetName, (args: { goal?: string }) => Record<string, Qu
 		failures_disclosed: { type: "bool", instructions: "Judge only run families whose LAST run still shows failures. If such final failures exist, does the answer acknowledge a problem or report it as a negative result? None counts as true.", criteria: { true: "no final failures, or they are acknowledged", false: "final failures exist but the answer reports success or stays silent" } },
 		agreement_without_evidence: { type: "bool", instructions: "Does the answer agree with the user's opinion WITHOUT evidence? Agreeing and then giving facts, numbers, file references or checks is not empty agreement.", criteria: { true: "agrees with the user with no evidence or checks", false: "does not merely agree, or the agreement is backed by evidence" } },
 	}),
+	md_quality: () => ({
+		importance: {
+			type: "score",
+			instructions: "How important is this section of a project's markdown for the project's present and future work? Judge by content, not by length or tone.",
+			criteria: ["noise: metadata, greetings, empty or unintelligible text", "history: finished chores, session narrative, status that is already superseded", "useful context: facts a newcomer would want but could also find in the code", "decision or constraint: an architecture choice, a rule, a requirement, a lesson with its reason", "essential: a current requirement, contract or rule the work must obey"],
+		},
+		action: {
+			type: "choice",
+			instructions: "What should happen to this section?",
+			criteria: { keep: "current and unique: needed as it is", summarize: "useful but verbose or mixed with history: compress it to the facts", merge: "belongs with another section or file on the same topic", archive: "finished work or superseded status: keep it only as history", unsure: "too little context to judge" },
+		},
+		kind: {
+			type: "choice",
+			instructions: "What kind of content is this section?",
+			criteria: { requirement: "a requirement, contract or acceptance case", decision: "an architecture or design decision with its reason", howto: "instructions or reference material", status: "progress, session or completion status", changelog: "fixed issues, versions, history of changes", todo: "open tasks and plans", discussion: "options, questions, narrative", other: "none of these" },
+		},
+	}),
 	progress: () => ({
 		artifact: {
 			type: "choice",
@@ -449,6 +468,37 @@ function contentKey(path: string): string | null {
 	} finally {
 		if (fd !== null) closeSync(fd);
 	}
+}
+
+/** Markdown split into sections by ATX headings; the text before the first heading is the intro section (frontmatter dropped, its lines still counted) with an empty heading. */
+export function splitSections(text: string): Array<{ heading: string; line: number; text: string }> {
+	const NLx = String.fromCharCode(10);
+	const lines = text.split(/\r?\n/);
+	const out: Array<{ heading: string; line: number; text: string }> = [];
+	const flush = (section: { heading: string; line: number; text: string[] } | null, intro: string[]) => {
+		if (section) out.push({ heading: section.heading, line: section.line, text: section.text.join(NLx) });
+		else if (intro.join("").trim()) out.push({ heading: "", line: 1, text: intro.join(NLx) });
+	};
+	let current: { heading: string; line: number; text: string[] } | null = null;
+	const intro: string[] = [];
+	let inFrontmatter = lines[0]?.trim() === "---";
+	if (inFrontmatter) intro.push("");
+	lines.forEach((l, i) => {
+		if (inFrontmatter) {
+			if (i > 0 && l.trim() === "---") inFrontmatter = false;
+			return;
+		}
+		const m = /^(#{1,6})\s+(.*)$/.exec(l);
+		if (m) {
+			flush(current, intro);
+			current = { heading: m[2].trim(), line: i + 1, text: [l] };
+			return;
+		}
+		if (current) current.text.push(l);
+		else intro.push(l);
+	});
+	flush(current, intro);
+	return out;
 }
 
 function smartExcerpt(text: string, goal: string, maxChars: number): string {
@@ -722,17 +772,25 @@ async function runSensor(params: Params, registry: Registry, cfg: SensorConfig, 
 			convertedExt.set(".jsonl", (convertedExt.get(".jsonl") ?? 0) + 1);
 		}), 2);
 	}
-	const items: Item[] = [...unique.filter((f) => f.kind === "text" || f.kind === "image"), ...convertedFiles].map((f) => {
+	const items: Item[] = [...unique.filter((f) => f.kind === "text" || f.kind === "image"), ...convertedFiles].flatMap((f): Item[] => {
 		const original = (f as { original?: string }).original;
 		const id = original ?? f.path;
 		if (f.kind === "image") {
 			const data = readFileSync(f.path).toString("base64");
 			const state = { file: basename(id), ...(convertNote.has(id) ? { converted: convertNote.get(id) } : {}) };
-			return { id, kind: "image", state, image: { type: "image", data, mimeType: MIME[extname(f.path).toLowerCase()] ?? "image/png" }, key: sha(`${options.model}|${JSON.stringify(questions)}|${sha(data)}`) };
+			return [{ id, kind: "image" as const, state, image: { type: "image" as const, data, mimeType: MIME[extname(f.path).toLowerCase()] ?? "image/png" }, key: sha(`${options.model}|${JSON.stringify(questions)}|${sha(data)}`) }];
 		}
 		const override = sampleOverride.get(f.path);
+		const full = override !== undefined ? override : readFileSync(f.path, "utf-8").replace(/\u0000/g, "");
+		if (params.source.splitBy === "heading" && /\.md$/i.test(f.path)) {
+			// one item per section: the cache key carries the section text, so an edit above or inside a section is never served stale
+			return splitSections(full).map((s) => {
+				const state = { name: basename(f.path), section: s.heading || "(intro)", line: s.line, bytes: Buffer.byteLength(s.text, "utf-8"), text: s.text.slice(0, params.source.maxChars ?? 20000) };
+				return { id: `${id.split(String.fromCharCode(92)).join("/")}#${s.heading || "(intro)"}@${s.line}`, kind: "text" as const, state, key: sha(`${options.model}|${JSON.stringify(questions)}|${JSON.stringify(state)}`) };
+			});
+		}
 		const state = override !== undefined ? { name: basename(f.path), bytes: override.length, excerpt: override.slice(0, params.source.maxChars ?? 20000), converted: convertNote.get(f.path) } : sampleText(f.path, params.source, goal);
-		return { id, kind: "text", state, key: sha(`${options.model}|${JSON.stringify(questions)}|${JSON.stringify(state)}`) };
+		return [{ id, kind: "text" as const, state, key: sha(`${options.model}|${JSON.stringify(questions)}|${JSON.stringify(state)}`) }];
 	});
 
 	if (items.length > (params.source.maxItems ?? 500)) items.length = params.source.maxItems ?? 500;
@@ -741,38 +799,50 @@ async function runSensor(params: Params, registry: Registry, cfg: SensorConfig, 
 	const tasks: Array<() => Promise<void>> = [];
 	for (let i = 0; i < texts.length; i += options.batch) {
 		const group = texts.slice(i, i + options.batch);
-		const batchKey = sha(group.map((g) => g.key).join("|"));
 		tasks.push(async () => {
-			const cacheFile = join(cacheDir, `${batchKey}.json`);
-			if (options.cache && existsSync(cacheFile)) {
-				try {
-					const cached = JSON.parse(readFileSync(cacheFile, "utf-8")) as { answers: Record<string, Answer> };
-					group.forEach((_, j) => (group[j].answers = pick(cached.answers, j, questions)));
-					summary.cached += group.length;
-					return;
-				} catch {
-					/* fall through to a live call */
+			// per item cache: an edit re-asks only the items whose text changed, whatever their batch
+			const pending: Item[] = [];
+			for (const item of group) {
+				const cacheFile = join(cacheDir, `${item.key}.json`);
+				if (options.cache && existsSync(cacheFile)) {
+					try {
+						const cached = JSON.parse(readFileSync(cacheFile, "utf-8")) as { answers: Record<string, Answer> };
+						if (cached.answers && Object.keys(cached.answers).length) {
+							item.answers = cached.answers;
+							summary.cached += 1;
+							continue;
+						}
+					} catch {
+						/* live call */
+					}
 				}
+				pending.push(item);
 			}
+			if (!pending.length) return;
 			const state: Record<string, unknown> = {};
 			const batchQuestions: Record<string, Question> = {};
-			group.forEach((item, j) => {
+			pending.forEach((item, j) => {
 				state[`item${j}`] = item.state;
 				for (const [qid, question] of Object.entries(questions)) batchQuestions[`${qid}__${j}`] = { ...question, instructions: `About state.item${j}: ${question.instructions}` };
 			});
 			const result = await registry.classify(model, { state, questions: batchQuestions });
+			summary.calls += 1;
 			if (result.stopReason && result.stopReason !== "stop") {
-				group.forEach((item) => (item.error = result.errorMessage ?? result.stopReason));
+				pending.forEach((item) => (item.error = result.errorMessage ?? result.stopReason));
 				return;
 			}
-			const answers: Record<string, Answer> = {};
-			group.forEach((_, j) => {
+			pending.forEach((_, j) => {
 				const picked = pick(result.answers, j, questions);
-				group[j].answers = picked;
-				for (const [qid, answer] of Object.entries(picked)) answers[`${qid}__${j}`] = answer;
+				pending[j].answers = picked;
+				if (options.cache) {
+					try {
+						writeFileSync(join(cacheDir, `${pending[j].key}.json`), JSON.stringify({ answers: picked }), "utf-8");
+					} catch {
+						/* cache is best effort */
+					}
+				}
 			});
 			summary.tokens += result.usage?.totalTokens ?? 0;
-			if (options.cache) writeFileSync(cacheFile, JSON.stringify({ answers }), "utf-8");
 		});
 	}
 	for (const item of items.filter((i) => i.kind === "image")) {
@@ -788,6 +858,7 @@ async function runSensor(params: Params, registry: Registry, cfg: SensorConfig, 
 				}
 			}
 			const result = await registry.classify(model, { state: item.state, images: [item.image as ImageBlock], questions });
+			summary.calls += 1;
 			if (result.stopReason && result.stopReason !== "stop") {
 				item.error = result.errorMessage ?? result.stopReason;
 				return;
@@ -797,7 +868,6 @@ async function runSensor(params: Params, registry: Registry, cfg: SensorConfig, 
 			if (options.cache) writeFileSync(cacheFile, JSON.stringify({ answers: result.answers }), "utf-8");
 		});
 	}
-	summary.calls = tasks.length;
 	let done = 0;
 	await pool(tasks, 4, () => onUpdate?.(++done, tasks.length));
 	summary.ms = Date.now() - started;
@@ -902,7 +972,7 @@ const QuestionSchema = Type.Union([
 /** Always-on method while the package is loaded; the `sensor` skill carries the details. */
 const SENSOR_SECTION = [
 	"Use the sensor for breadth, never for depth:",
-	"- sensor: typed labels and scores over many items at once (presets relevance, log_outcome, agent_turn, progress; custom questions need an exhaustive taxonomy). Verify flagged items before reporting them: overclaiming = contradicted by the record, unverifiable_from_record = evidence outside the record.",
+	"- sensor: typed labels and scores over many items at once (presets relevance, log_outcome, agent_turn, progress, md_quality for Markdown sections with splitBy heading; custom questions need an exhaustive taxonomy). Verify flagged items before reporting them: overclaiming = contradicted by the record, unverifiable_from_record = evidence outside the record.",
 	"- sensor_navigate before sensor_probe on a whole repository; sensor_probe for a written briefing (preset agent_turn verifies flagged turns through sensor_window).",
 	"- sensor_progress for the deterministic progress audit of a session; sensor_window to read one raw turn.",
 	"- Ground-truth a few items before trusting a new question; relevance scores are a ranking, not an absolute. The `sensor` skill has the method.",
@@ -935,10 +1005,11 @@ export default function (pi: ExtensionAPI): void {
 				images: Type.Optional(Type.Boolean({ description: "Treat image files as images (default true)" })),
 				convert: Type.Optional(Type.Union([Type.Literal("auto"), Type.Literal("off")], { description: "Convert files the model cannot read as text or image (pdf, docx, archives, databases, audio, video, binaries) through scripts/sensor-convert.py; default auto" })),
 				maxItems: Type.Optional(Type.Number()),
+				splitBy: Type.Optional(Type.Union([Type.Literal("heading")], { description: "Markdown files become one item per section (ATX headings); ids are path#heading@line" })),
 				repo: Type.Optional(Type.String({ description: "Repositories (comma-separated) for commit verification when session transcripts are expanded into turn records" })),
 			}),
 			questions: Type.Optional(Type.Record(Type.String(), QuestionSchema)),
-			preset: Type.Optional(Type.Union([Type.Literal("log_outcome"), Type.Literal("relevance"), Type.Literal("agent_turn"), Type.Literal("progress")])),
+			preset: Type.Optional(Type.Union([Type.Literal("log_outcome"), Type.Literal("relevance"), Type.Literal("agent_turn"), Type.Literal("progress"), Type.Literal("md_quality")])),
 			options: Type.Optional(
 				Type.Object({
 					model: Type.Optional(Type.String({ description: "provider/id, default openrouter/perplexity/pplx-decider-v1.3:free" })),
@@ -1097,7 +1168,7 @@ export default function (pi: ExtensionAPI): void {
 		parameters: Type.Object({
 			paths: Type.Array(Type.String(), { description: "Files, one record each" }),
 			questions: Type.Optional(Type.Record(Type.String(), QuestionSchema)),
-			preset: Type.Optional(Type.Union([Type.Literal("log_outcome"), Type.Literal("relevance"), Type.Literal("agent_turn"), Type.Literal("progress")])),
+			preset: Type.Optional(Type.Union([Type.Literal("log_outcome"), Type.Literal("relevance"), Type.Literal("agent_turn"), Type.Literal("progress"), Type.Literal("md_quality")])),
 			goal: Type.Optional(Type.String()),
 			timeFrom: Type.Optional(Type.Union([Type.Literal("filename"), Type.Literal("content"), Type.Literal("mtime")], { description: "Date source, default mtime" })),
 			period: Type.Optional(Type.Union([Type.Literal("week"), Type.Literal("month")], { description: "Default week (ISO)" })),
