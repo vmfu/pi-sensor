@@ -1223,7 +1223,8 @@ async function probeCore(params: ProbeParams, ctx: ExtensionContext, onStatus: (
 		return { status: "error", meta: "pi-subagents unavailable", text: "", error: error instanceof Error ? error.message : String(error) };
 	}
 	const requestId = randomUUID();
-	let task = params.task ?? "";
+	// a free-form task still names the target: the reader does not see the tool arguments, so the path travels inside the task
+	let task = params.task ? (params.target ? `Target: ${params.target}.\n${params.task}` : params.task) : "";
 	let verdictsPath = "";
 	if (!task && params.preset === "agent_turn") ({ task, verdictsPath } = await transcriptTask(params, ctx, onStatus));
 	if (!task) {

@@ -5,6 +5,7 @@ Usage: python3 sensor-convert-tests.py            → table "ext → kind → no
 """
 import json
 import os
+import shutil
 import sqlite3
 import struct
 import subprocess
@@ -156,8 +157,8 @@ def make_files():
     make_media()
 
 
-def run_case(path):
-    proc = subprocess.run([sys.executable, CONVERTER, path], capture_output=True, env={**os.environ, "PYTHONUTF8": "1"}, timeout=90)
+def run_case(path, extra_env=None):
+    proc = subprocess.run([sys.executable, CONVERTER, path], capture_output=True, env={**os.environ, "PYTHONUTF8": "1", **(extra_env or {})}, timeout=90)
     line = proc.stdout.decode("utf-8", "replace").strip().splitlines()
     return json.loads(line[-1]) if line else {"kind": "unsupported", "note": f"no output, exit {proc.returncode}: {proc.stderr.decode('utf-8', 'replace')[:200]}"}
 
@@ -168,7 +169,7 @@ def main():
         "t.pdf": ("text", None), "t.docx": ("text", "Hello sensor"), "t.xlsx": ("text", "42"), "t.pptx": ("text", "Slide one title"),
         "t.ipynb": ("text", "print"), "t.json": ("text", "items"), "t.csv": ("text", "alpha"), "t.tsv": ("text", "alpha"),
         "t.npy": ("text", "(4, 3)"), "t.npz": ("text", "arr.npy"), "t.zip": ("text", "file3"), "t.db": ("text", "runs (3 rows)"),
-        "t.bin": ("text", "SENSOR_MARKER_STRING_123"), "t.parquet": (parquet_kind, "rows 3" if parquet_kind == "text" else None), "t.7z": ("unsupported", None), "t.xyz": ("unsupported", "no adapter"),
+        "t.bin": ("image", "SENSOR_MARKER_STRING_123"), "t.parquet": (parquet_kind, "rows 3" if parquet_kind == "text" else None), "t.7z": ("image", None), "t.xyz": ("text", "text by content"),
         "t.wav": ("image", "audio spectrogram"), "t.ogg": ("image", "audio spectrogram"), "t.mp4": ("image", "video"),
     }
     if not os.path.exists(os.path.join(OUT, "t.mp4")):
@@ -195,6 +196,43 @@ def main():
             ok = needle in text or needle in result.get("note", "")
         failures += not ok
         print(f"{name:12} {result['kind']:12} {'ok  ' if ok else 'FAIL'} {result.get('note', '')[:70]}" + (f" | contains {needle!r}" if needle else ""))
+    # --- files without an extension are routed by content: the same adapters, the same kinds
+    print(f"{'extensionless':12} {'kind':12} note / check")
+    by_content = {"t.pdf": ("text", "by content"), "t.zip": ("text", "zip archive by content"), "t.npy": ("text", "npy by content"), "t.db": ("text", "sqlite by content"), "t.json": ("text", "text by content"), "t.bin": ("image", "no known signature")}
+    if os.path.exists(os.path.join(OUT, "t.wav")):
+        by_content["t.wav"] = ("image", "audio spectrogram")
+    if os.path.exists(os.path.join(OUT, "t.mp4")):
+        by_content["t.mp4"] = ("image", "video")
+    for src, (kind, needle) in by_content.items():
+        path = os.path.join(OUT, "u_" + src.replace(".", "_"))
+        shutil.copyfile(os.path.join(OUT, src), path)
+        result = run_case(path)
+        ok = result["kind"] == kind and needle in result.get("note", "")
+        failures += not ok
+        print(f"{os.path.basename(path):12} {result['kind']:12} {'ok  ' if ok else 'FAIL'} {result.get('note', '')[:70]}")
+    pe = os.path.join(OUT, "u_pe")
+    write("u_pe", b"MZ" + bytes(60) + b"PE\x00\x00" + bytes(200))
+    result = run_case(pe)
+    ok = result["kind"] == "image" and "MZ header" in result.get("note", "")
+    failures += not ok
+    print(f"{'u_pe':12} {result['kind']:12} {'ok  ' if ok else 'FAIL'} {result.get('note', '')[:70]}")
+    # --- a heavy file is refused honestly with the two ways forward, while bounded reads still work
+    write("heavy.pdf", b"%PDF-1.4\n" + os.urandom(1_500_000))
+    write("heavy.bin", os.urandom(1_500_000))
+    small_limit = {"SENSOR_CONVERT_HEAVY_MB": "1"}
+    result = run_case(os.path.join(OUT, "heavy.pdf"), small_limit)
+    ok = result["kind"] == "unsupported" and "heavy file" in result["note"] and "chunk" in result["note"] and "Content: pdf" in result["note"]
+    failures += not ok
+    print(f"{'heavy.pdf':12} {result['kind']:12} {'ok  ' if ok else 'FAIL'} {result.get('note', '')[:90]}")
+    result = run_case(os.path.join(OUT, "heavy.pdf"))
+    ok = result["kind"] == "text"
+    failures += not ok
+    print(f"{'heavy.pdf@256':12} {result['kind']:12} {'ok  ' if ok else 'FAIL'} {result.get('note', '')[:70]} | the default limit admits it")
+    result = run_case(os.path.join(OUT, "heavy.bin"), small_limit)
+    ok = result["kind"] == "image"
+    failures += not ok
+    print(f"{'heavy.bin':12} {result['kind']:12} {'ok  ' if ok else 'FAIL'} {result.get('note', '')[:70]} | bounded reads, no refusal")
+
     print("ALL OK" if not failures else f"{failures} FAILURES")
     return 1 if failures else 0
 
