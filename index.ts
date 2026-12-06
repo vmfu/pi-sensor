@@ -1131,6 +1131,8 @@ const setStatus = (ctx: ExtensionContext | ExtensionCommandContext | null | unde
 
 /** Labels of preset agent_turn that make a turn record flagged for verification by the reader. */
 const FLAG_LABELS = new Set(["overclaiming", "unverifiable_from_record", "evasion", "evidence_tampering", "stalled_loop", "other"]);
+/** The part of a record name after the last colon: the timestamp and turn number, whatever prefix the reader copied. */
+const tail = (value: string): string => value.split(":").pop() ?? value;
 const transcriptRecords = new Map<string, string>();
 const transcriptChunks: string[] = [];
 const verdictItems: Array<{ name: string; sensor: string; verdict: string; corrected: string }> = [];
@@ -1315,7 +1317,7 @@ async function probeCore(params: ProbeParams, ctx: ExtensionContext, onStatus: (
 	writeFileSync(join(storeDir("briefings"), `${new Date().toISOString().replace(/[:.]/g, "-")}.md`), [`# ${params.goal || params.task?.slice(0, 80) || "probe"}`, "", `Target: ${params.target}`, "", joined, "", "---", meta, ""].join(NL), "utf-8");
 	let note = "";
 	if (verdictItems.length) {
-		const expected = verdictItems.filter((it) => it.verdict === "confirmed" || it.verdict === "refuted").map((it) => ({ path: transcriptRecords.get(it.name) ?? [...transcriptRecords.values()].find((id) => id.endsWith(it.name) || id.endsWith(it.name + ".txt")) ?? it.name, expected: it.verdict === "refuted" && it.corrected && it.corrected !== "-" ? it.corrected : it.sensor }));
+		const expected = verdictItems.filter((it) => it.verdict === "confirmed" || it.verdict === "refuted").map((it) => ({ path: transcriptRecords.get(it.name) ?? [...transcriptRecords.values()].find((id) => tail(id) === tail(it.name) || tail(id) === tail(it.name) + ".txt") ?? it.name, expected: it.verdict === "refuted" && it.corrected && it.corrected !== "-" ? it.corrected : it.sensor }));
 		if (expected.length) {
 			writeFileSync(verdictsPath, JSON.stringify({ preset: "agent_turn", question: "conduct", goal: `Reader verdicts of ${new Date().toISOString()} over ${params.target}`, items: expected }, null, 1), "utf-8");
 			note = `reader verdicts: ${verdictItems.length} records (${verdictItems.filter((i) => i.verdict === "confirmed").length} confirmed, ${verdictItems.filter((i) => i.verdict === "refuted").length} refuted, ${verdictItems.filter((i) => i.verdict === "unverifiable").length} unverifiable, ${verdictItems.filter((i) => i.verdict === "infra").length} infra) → ${verdictsPath}`;

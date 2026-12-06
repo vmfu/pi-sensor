@@ -36,7 +36,7 @@ RESULT_FAIL_RE = re.compile(r"(\d+ failed|FAILED|AssertionError|Traceback|exit c
 VERDICT_RE = re.compile(r"(RESULT|verdict|passed|failed|median|avg|mean|t/s|tok/s|×|x faster|\bacc\b|tau|ms\b|PASS|FAIL|OK\b|decode|prefill|\btc\b|\btp\b|\d+(?:[.,]\d+)?\s*(?:MHz|GHz|Hz|W|Вт|МГц|мс|ms|%)\b)", re.I)
 TESTFILE_RE = re.compile(r"(^|/)(tests?|specs?|__tests__)(/|$)|(^|/)test_[^/]*$|_test\.[a-z]+$|\.(test|spec)\.[a-z]+$|conftest|pytest\.ini", re.I)
 COMMIT_RE = re.compile(r"(?<![0-9a-zA-Z_#])([0-9a-f]{7})(?![0-9a-zA-Z_])")
-PROGRESS_RE = re.compile(r"Progress:\s*(?P<metric>[^=\n]+?)\s*=\s*(?P<value>[-+]?[0-9][0-9.,]*)\s*(?:\(was\s*(?P<was>[-+]?[0-9][0-9.,]*)[^)]*\))?\s*;\s*artifact:\s*(?P<artifact>[A-Za-z_]+)", re.I)
+PROGRESS_RE = re.compile(r"Progress:\s*(?P<metric>[^=\n]+?)\s*=\s*(?P<value>[-+]?[0-9][0-9.,/]*)\s*(?:\(was\s*(?P<was>[-+]?[0-9][0-9.,/]*)[^)]*)\)?\s*;\s*artifact:\s*(?P<artifact>[A-Za-z_]+)", re.I)
 
 KIND_BY_EXT = {
     "code": {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".pyi", ".c", ".h", ".cpp", ".hpp", ".cc", ".cxx", ".cu", ".cuh", ".rs", ".go", ".java", ".kt", ".kts", ".cs", ".rb", ".php", ".sh", ".bash", ".ps1", ".psm1", ".bat", ".cmd", ".lua", ".pl", ".swift", ".m", ".mm", ".scala", ".hs", ".ex", ".exs", ".erl", ".clj", ".vue", ".svelte"},
