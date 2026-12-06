@@ -1025,14 +1025,16 @@ export default function (pi: ExtensionAPI): void {
 		async execute(_id, raw, _signal, _onUpdate, ctx) {
 			const p = (raw ?? {}) as { session?: string; repo?: string; kinds?: string; threshold?: number };
 			// Without an explicit session the audit reads the live branch of this session from memory: it includes the turns not yet written to the session file.
-			const live = p.session === undefined ? ((ctx.sessionManager?.getBranch?.() ?? null) as unknown[] | null) : null;
-			if (!p.session && !live?.length && !ctx.sessionManager.getSessionFile()) return { content: [{ type: "text", text: "sensor_progress: no session (ephemeral) and no `session` given" }], details: {}, isError: true };
+			// an omitted or null session (tool wrappers pass null for an omitted argument) means the live branch of this session
+			const explicit = typeof p.session === "string" && p.session.trim() ? p.session : undefined;
+			const live = explicit === undefined ? ((ctx.sessionManager?.getBranch?.() ?? null) as unknown[] | null) : null;
+			if (explicit === undefined && !live?.length && !ctx.sessionManager.getSessionFile()) return { content: [{ type: "text", text: "sensor_progress: no session (ephemeral) and no `session` given" }], details: {}, isError: true };
 			const args = [helper("session-turns.py"), "progress"];
 			let input: string | undefined;
-			if (p.session === undefined && live?.length) {
+			if (explicit === undefined && live?.length) {
 				args.push("--session", "-");
 				input = live.map((entry) => JSON.stringify(entry)).join("\n") + "\n";
-			} else args.push("--session", resolve(ctx.cwd, p.session ?? ctx.sessionManager.getSessionFile() ?? ""));
+			} else args.push("--session", resolve(ctx.cwd, explicit ?? ctx.sessionManager.getSessionFile() ?? ""));
 			if (p.repo !== "") args.push("--repo", resolve(ctx.cwd, p.repo ?? ctx.cwd));
 			if (p.kinds) args.push("--kinds", p.kinds);
 			args.push("--threshold", String(p.threshold ?? 3));
@@ -1040,6 +1042,8 @@ export default function (pi: ExtensionAPI): void {
 			if (run.code !== 0) return { content: [{ type: "text", text: `sensor_progress failed: ${(run.err || run.out).trim().slice(-400)}` }], details: {}, isError: true };
 			const data = JSON.parse(run.out) as { turns: number; commits: number; declared_kinds: string[]; threshold: number; rows: Array<{ turn: number; start: string; stop: string; commits: string[]; files_by_kind: Record<string, number>; progress: { metric: string; value: string; was?: string; artifact: string } | null }>; streaks: Array<{ from_turn: number; to_turn: number; length: number; breaches_threshold: boolean; artifacts: string[] }> };
 			const lines = ["turn  start            stop     commits  files by kind              declared artifact"];
+			// the audit says where it read from: the live branch (entries in memory) or a session file
+			lines.push(`source: ${input !== undefined ? `live branch of the current session (${live?.length} entries)` : resolve(ctx.cwd, explicit ?? ctx.sessionManager.getSessionFile() ?? "")}`);
 			for (const r of data.rows) {
 				const kinds = Object.entries(r.files_by_kind).map(([k, n]) => `${k} ${n}`).join(", ") || "-";
 				const declared = r.progress ? `${r.progress.artifact} (${r.progress.metric.trim()} = ${r.progress.value})` : r.commits.length ? "(no progress line)" : "-";
