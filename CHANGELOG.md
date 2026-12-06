@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 - 2026-12-07
+
+- The method ships with the package: the `sensor` skill (`skills/sensor/SKILL.md`: rules, presets, reading labels, transcripts, calibration, codemode recipes) and an always-on prompt section `sensor` registered in `before_agent_start`, so the operator's AGENTS.md keeps machine facts only.
+- Progress lines accept ratios in the value (`10/16`); reader-set record names are resolved by the tail (timestamp and turn), whatever prefix the reader copied.
+
 ## 0.2.0 - 2026-12-07
 
 - Session transcripts as sensor material: `sensor` expands pi session `*.jsonl` files into one record per user turn (`bin/session-turns.py extract`, cached by session and extractor identity; `source.repo` verifies commit hashes against repositories); `sensor_window` prints the raw turn; `sensor_progress` audits progress deterministically from git and declared `Progress:` lines.
