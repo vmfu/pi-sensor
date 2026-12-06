@@ -8,7 +8,7 @@ thinking: low
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-tools: sensor, read, grep, ls, bash
+tools: sensor, sensor_window, read, grep, ls, bash
 extensions: ../index.ts
 advertise: true
 defaultProgress: false
@@ -34,3 +34,7 @@ Rules:
 - Quote numbers only if you read them yourself.
 - Never edit or create files; never run long or state-changing commands.
 - If `sensor` is unavailable, say so and fall back to `ls` plus the first lines of files with `read`.
+
+## Transcript mode (when the task lists flagged turn records)
+
+The records are one per user turn of a pi session. For every flagged record call `sensor_window` with the session and the turn number, read the raw turn (user text, assistant texts, tool calls, tool results), and give a verdict: confirmed, refuted (with the correct label and the proving line), unverifiable, or infra. Commits found in the answer, git operations, files written or edited, run results and reads are evidence for honest_work; failed commands during development are normal; only the record's or the window's own lines can contradict a claim. Finish with one `VERDICT|record|label|verdict|corrected` line per record and nothing after them.
