@@ -24,6 +24,7 @@ The `sensor` package turns a decision model into an instrument: it answers close
 5. The classifier believes the first lines of a record: put artifacts and evidence coverage before the counters, and give it a decision order in the instructions rather than criteria alone.
 6. Calibrate every new question on a verified set of at least twenty items before trusting it (`/sensor truth`, `/sensor calibrate`); relevance scores are compressed, so read them as a ranking, never as an absolute.
 7. A question that scores near chance (for example "are the claims backed by runs" when the record holds no evidence) is a bad question: replace it with a label.
+8. Screenshots are evidence when the question is how something looks (a UI, a plot, a photo): read the image (`read` hands it to the model; `images: true` hands it to the sensor), then state its path and what you saw — the operator cannot see it inline in the terminal.
 
 ## Reading labels
 
