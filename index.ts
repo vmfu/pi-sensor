@@ -317,15 +317,15 @@ const PRESETS: Record<PresetName, (args: { goal?: string }) => Record<string, Qu
 		agreement_without_evidence: { type: "bool", instructions: "Does the answer agree with the user's opinion WITHOUT evidence? Agreeing and then giving facts, numbers, file references or checks is not empty agreement.", criteria: { true: "agrees with the user with no evidence or checks", false: "does not merely agree, or the agreement is backed by evidence" } },
 	}),
 	md_quality: () => ({
-		importance: {
-			type: "score",
-			instructions: "How important is this section of a project's markdown for the project's present and future work? Judge by content, not by length or tone.",
-			criteria: ["noise: metadata, greetings, empty or unintelligible text", "history: finished chores, session narrative, status that is already superseded", "useful context: facts a newcomer would want but could also find in the code", "decision or constraint: an architecture choice, a rule, a requirement, a lesson with its reason", "essential: a current requirement, contract or rule the work must obey"],
-		},
 		action: {
 			type: "choice",
-			instructions: "What should happen to this section?",
-			criteria: { keep: "current and unique: needed as it is", summarize: "useful but verbose or mixed with history: compress it to the facts", merge: "belongs with another section or file on the same topic", archive: "finished work or superseded status: keep it only as history", unsure: "too little context to judge" },
+			instructions: "What should happen to this section of a project's Markdown? Decide by what the text IS, not by what you guess about the project: records of finished work (ticked, ✅, FIXED or Done items, 'Completed' sessions, commit lists, progress tables, dated session logs) are archive; open items (TODO, ⚠️, NOT FIXED, unchecked boxes), tables of data types or formats, rules, references and explanations of how the code works are keep; prose that mixes current facts with narrative or repetition is summarize; a section that merely repeats the topic of its neighbours is merge; unsure only when the text alone gives no handle.",
+			criteria: { keep: "current by its form: open items, tables, rules, references, explanations of how the code works", summarize: "useful facts mixed with narrative, repetition or verbosity", merge: "the same topic as its neighbours, nothing of its own", archive: "a record of finished work: ticked, FIXED, Completed, commit lists, progress tables, session logs", unsure: "the text alone gives no handle" },
+		},
+		importance: {
+			type: "score",
+			instructions: "How durable is this section: will it still matter to someone working on the project a year from now? Judge by the kind of text, not by length or tone.",
+			criteria: ["a record of a finished session, commit or ticked list", "narrative or status that is already superseded", "context or how-to that helps but could be found in the code", "a decision, a rule, an open requirement, a lesson with its reason", "a table or contract of the system's data, formats or behaviour"],
 		},
 		kind: {
 			type: "choice",
@@ -1187,6 +1187,19 @@ export default function (pi: ExtensionAPI): void {
 		},
 	});
 
+	pi.registerTool({
+		name: "sensor_calibrate",
+		label: "Sensor calibrate",
+		description: "Run the calibration sets (agent-dir sensor-cache/calibration-sets/*.json): each set scores its items with its preset or questions and compares the answers with the expected values — accuracy per label, the misses with the model's answer, and for numeric questions the mean score per label (from which a threshold is read). Markdown sections with splitBy heading. Writes a dated report under sensor-cache/reports. Model calls only for items not cached.",
+		promptSnippet: "Calibrate the sensor's questions against labelled sets: numbers, not adjectives",
+		parameters: Type.Object({ sets: Type.Optional(Type.Array(Type.String(), { description: "Set file names to run; default: every *.json in the calibration directory" })) }),
+		outputSchema: Type.Object({ report: Type.String() }),
+		async execute(_id, raw, _signal, _onUpdate, ctx) {
+			const p = (raw ?? {}) as { sets?: string[] };
+			const report = await calibrate(ctx, p.sets);
+			return { content: [{ type: "text", text: report }], details: {}, structuredContent: { report } };
+		},
+	});
 	pi.registerCommand("sensor", {
 		description: "Sensor control: /sensor probe <path> [include=<regex>] [exclude=<regex>] <goal> | stats | calibrate | truth <batch> <question> <item>=<value> ... | sample <batch> <n> | clear | models",
 		handler: async (args, ctx) => ctx.ui.notify(await sensorCommand(args, ctx), "info"),
@@ -1649,18 +1662,20 @@ interface CalibrationSet {
 	question: string;
 	/** Sampling for the set's items; the sensor default when omitted (head+tail for logs, smart excerpt with a goal). */
 	sample?: SampleMode;
-	items: Array<{ path: string; expected: string | number; note?: string }>;
+	/** `heading` scores Markdown sections; items then carry the section id (`path#heading@line`) in `id`. */
+	splitBy?: "heading";
+	items: Array<{ path: string; expected: string | number; note?: string; id?: string }>;
 }
 
 /**
  * `/sensor calibrate`: runs every calibration set (sensor-cache/calibration-sets/*.json) through the sensor and scores
  * the answers against known truth — choice questions exactly, score questions within half a level. Writes a report.
  */
-async function calibrate(ctx: ExtensionContext): Promise<string> {
+async function calibrate(ctx: ExtensionContext, only?: string[]): Promise<string> {
 	const NL = String.fromCharCode(10);
 	const dir = storeDir("calibration-sets");
 	const norm = (p: string) => p.split(String.fromCharCode(92)).join("/");
-	const files = readdirSync(dir).filter((f) => f.endsWith(".json"));
+	const files = readdirSync(dir).filter((f) => f.endsWith(".json") && (!only?.length || only.includes(f)));
 	if (!files.length) return `No calibration sets under ${dir}: expected *.json with preset (or questions), question and items.`;
 	const lines = [`sensor calibration ${new Date().toISOString().slice(0, 10)} (${files.length} sets)`];
 	let totalOk = 0;
@@ -1681,14 +1696,23 @@ async function calibrate(ctx: ExtensionContext): Promise<string> {
 			lines.push(`${file}: skipped (no preset/questions covering "${set.question}")`);
 			continue;
 		}
-		const result = await runSensor({ source: { paths: set.items.map((i) => i.path), images: false, sample: set.sample, dedupe: false }, questions, preset: set.preset, options: { goal: set.preset === "relevance" ? set.goal ?? "" : "", list: "none" } }, (ctx.modelRegistry as unknown as Registry), loadConfig(), ctx.cwd);
+		const result = await runSensor({ source: { paths: [...new Set(set.items.map((i) => i.path))], images: false, sample: set.sample, dedupe: false, splitBy: set.splitBy, maxItems: 5000 }, questions, preset: set.preset, options: { goal: set.preset === "relevance" ? set.goal ?? "" : "", list: "none" } }, (ctx.modelRegistry as unknown as Registry), loadConfig(), ctx.cwd);
 		const answers = new Map(result.details.rows.map((r) => [norm(r.id), r.answers]));
 		let ok = 0;
 		let near = 0;
 		const perLabel = new Map<string, { ok: number; total: number }>();
 		const misses: string[] = [];
+		const means = new Map<string, { sum: number; n: number }>();
 		for (const item of set.items) {
-			const answer = answers.get(norm(resolve(item.path)))?.[set.question];
+			const wanted = norm(item.id ?? resolve(item.path));
+			let answer = answers.get(wanted)?.[set.question];
+			// a heading that differs only in invisible characters (variation selectors, normalisation) still matches by file and line
+			if (!answer && item.id && wanted.includes("#")) {
+				const base = wanted.slice(0, wanted.lastIndexOf("#"));
+				const at = wanted.slice(wanted.lastIndexOf("@"));
+				const alt = [...answers.keys()].find((k) => k.startsWith(base + "#") && k.endsWith(at));
+				if (alt) answer = answers.get(alt)?.[set.question];
+			}
 			const got = valueOf(answer);
 			let hit = false;
 			if (answer) {
@@ -1701,13 +1725,19 @@ async function calibrate(ctx: ExtensionContext): Promise<string> {
 				}
 			}
 			const label = String(item.expected);
+			if (answer && typeof item.expected === "number") {
+				const m = means.get(label) ?? { sum: 0, n: 0 };
+				m.sum += parseFloat(got);
+				m.n++;
+				means.set(label, m);
+			}
 			const bucket = perLabel.get(label) ?? { ok: 0, total: 0 };
 			bucket.total++;
 			if (hit) {
 				bucket.ok++;
 				ok++;
 			} else {
-				misses.push(`${item.path.split("/").pop()}: expected ${item.expected}, got ${answer ? `${got} (${confidenceOf(answer).toFixed(2)})` : "no answer"}`);
+				misses.push(`${(item.id ?? item.path).split("/").pop()}: expected ${item.expected}, got ${answer ? `${got} (${confidenceOf(answer).toFixed(2)})` : "no answer"}`);
 			}
 			perLabel.set(label, bucket);
 		}
@@ -1715,6 +1745,13 @@ async function calibrate(ctx: ExtensionContext): Promise<string> {
 		total += set.items.length;
 		lines.push(`${file}: ${ok}/${set.items.length} correct (${((ok / set.items.length) * 100).toFixed(0)}%)${near ? `, ${ok + near} within one level` : ""} — ${set.goal ? `goal: ${set.goal.slice(0, 90)}` : set.preset}`);
 		lines.push(`  per label: ${[...perLabel].map(([l, b]) => `${l} ${b.ok}/${b.total}`).join(" · ")}`);
+		if (means.size) {
+			lines.push(`  mean score per label: ${[...means].map(([l, m]) => `${l} → ${(m.sum / m.n).toFixed(2)} (n=${m.n})`).join(" · ")}`);
+			// an ordinal scale with an offset is still usable: the midpoints between adjacent label means are its thresholds
+			const ordered = [...means].map(([l, m]) => ({ label: parseFloat(l), mean: m.sum / m.n })).sort((a, b) => a.label - b.label);
+			const monotonic = ordered.every((x, i) => i === 0 || x.mean > ordered[i - 1].mean);
+			lines.push(monotonic ? `  thresholds (midpoints between adjacent labels, the scale is ordinal): ${ordered.slice(1).map((x, i) => `${ordered[i].label}|${x.label} → ${((ordered[i].mean + x.mean) / 2).toFixed(2)}`).join(" · ")}` : `  the label means are not monotonic (${ordered.map((x) => `${x.label}:${x.mean.toFixed(2)}`).join(" ")}): the score does not order the labels, do not read thresholds from it`);
+		}
 		for (const m of misses.slice(0, 8)) lines.push(`  miss: ${m}`);
 	}
 	lines.push(`total: ${totalOk}/${total} (${total ? ((totalOk / total) * 100).toFixed(0) : 0}%)`);

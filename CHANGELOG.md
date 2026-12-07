@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 - 2026-12-07
+
+- `sensor_calibrate` tool: the calibration sets as a tool (per-label accuracy, misses with the model's answer, mean score per label and, when the label means are monotonic, the midpoints between adjacent labels as thresholds); sets may use `splitBy: heading` with section ids in `id` (matched by file and line when a heading differs in invisible characters); the set's paths are de-duplicated and the item cap raised (a set that lists one file many times was cut at 500).
+- Preset `md_quality` reworded to criteria decidable from the text alone: records of finished work are archive, open items / tables / rules / references / explanations are keep; importance asks for durability. Calibrated on 22 hand-labelled sections: keep vs archive 17/19, `summarize` and `merge` not predicted, importance ordinal with an offset (label means 0.9 / 1.0 / 1.9 / 2.8 / 3.4; thresholds 1.4 and 2.3).
+
 ## 0.4.0 - 2026-12-07
 
 - `source.splitBy: "heading"`: Markdown files become one item per section (ATX headings; ids `path#heading@line`, lines pointing into the original file); the cache key carries the section text.

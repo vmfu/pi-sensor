@@ -1,6 +1,6 @@
 {
 	"name": "pi-sensor",
-	"version": "0.4.0",
+	"version": "0.4.1",
 	"description": "Decision models as a sensor for pi coding-agent sessions: typed labels and scores over hundreds of files in one call, a navigator for large trees, an Akinator-loop probe with a cheap subagent, and period timelines.",
 	"type": "module",
 	"license": "MIT",
