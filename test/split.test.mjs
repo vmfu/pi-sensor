@@ -110,6 +110,10 @@ writeFileSync(join(dir, "other.md"), ["# Other", "", "Unrelated."].join(NL));
 calls = 0;
 r = await tools.sensor.execute("call", { source: { paths: [join(dir, "other.md")], images: false, splitBy: "heading" }, preset: "md_quality", options: { list: "none", model: "fake/decider" } }, undefined, undefined, ctx);
 assert(calls === 1 && r.structuredContent.items === 1 && r.structuredContent.cached === 0, "a new file is never served from another file's cache");
+// exclude and include see the relative and the absolute path: a root-anchored pattern works on a directory source
+calls = 0;
+r = await tools.sensor.execute("call", { source: { paths: [dir], images: false, splitBy: "heading", include: "[.]md$", exclude: "^other" }, preset: "md_quality", options: { list: "none", model: "fake/decider" } }, undefined, undefined, ctx);
+assert(r.structuredContent.items === 4 && r.structuredContent.rows.every((x) => !/[\\/]other\.md/.test(x.id)), `exclude with a root anchor drops other.md from a directory source: ${r.structuredContent.items} items`);
 
 rmSync(dir, { recursive: true, force: true });
 rmSync(agent, { recursive: true, force: true });

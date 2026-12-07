@@ -406,7 +406,10 @@ function expand(source: Source): Array<FileEntry> {
 	const out: FileEntry[] = [];
 	const visit = (p: string, root: string): void => {
 		if (out.length >= maxItems) return;
-		if (exclude?.test(p.split(String.fromCharCode(92)).join("/")) && p !== root) return; // vendored or generated trees are skipped whole; the regex sees forward-slash paths
+		const rel = relative(root, p).split(String.fromCharCode(92)).join("/");
+		const abs = p.split(String.fromCharCode(92)).join("/");
+		// the regex sees the relative and the absolute forward-slash path, like `include` does; a root anchored pattern must work on a directory source too
+		if (exclude && (exclude.test(rel) || exclude.test(abs)) && p !== root) return;
 		let st;
 		try {
 			st = statSync(p);
@@ -429,8 +432,6 @@ function expand(source: Source): Array<FileEntry> {
 		const isImage = images && IMAGE_EXT.has(ext);
 		if (!isImage && st.size > 50 * 1024 * 1024) return; // binaries and giants are not sensor material
 		if (!isImage && st.size === 0) return;
-		const rel = relative(root, p).split(String.fromCharCode(92)).join("/");
-		const abs = p.split(String.fromCharCode(92)).join("/");
 		if (include && !include.test(rel) && !include.test(abs)) return;
 		if (isImage) {
 			out.push({ path: p, kind: "image" });
