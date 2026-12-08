@@ -975,7 +975,7 @@ const SENSOR_SECTION = [
 	"Use the sensor for breadth, never for depth:",
 	"- sensor: typed labels and scores over many items at once (presets relevance, log_outcome, agent_turn, progress, md_quality for Markdown sections with splitBy heading; custom questions need an exhaustive taxonomy). Verify flagged items before reporting them: overclaiming = contradicted by the record, unverifiable_from_record = evidence outside the record.",
 	"- sensor_navigate before sensor_probe on a whole repository; sensor_probe for a written briefing (preset agent_turn verifies flagged turns through sensor_window).",
-	"- sensor_progress for the deterministic progress audit of a session; sensor_window to read one raw turn.",
+	"- sensor_progress every few turns of a goal run and before completion — the deterministic audit of a session against its repository; sensor_window (codemode) reads one raw turn.",
 	"- Ground-truth a few items before trusting a new question; relevance scores are a ranking, not an absolute. The `sensor` skill has the method.",
 ].join(String.fromCharCode(10));
 /** The sensor's source and options schemas, shared by the direct `sensor` tool and the codemode-only `sensor_ask`. */
@@ -1020,7 +1020,6 @@ export default function (pi: ExtensionAPI): void {
 		description:
 			"Typed answers (choice, score, bool) over many files at once with a free decision model: log triage, relevance ranking, labels over sections or records. Never free text; breadth, not depth.",
 		promptSnippet: "Typed labels/scores over many files or images in one call (log triage, relevance ranking)",
-		promptGuidelines: ["Use sensor for breadth: labelling or ranking dozens of files at once. It never returns free text; for extraction use grep or read. Narrow a directory with a `source.include` regex, skip vendored or generated trees with `source.exclude`, and descend with `source.recursive`. For a classification pass `options.list: 'all'` to see the files behind every label."],
 		parameters: Type.Object({
 			source: SENSOR_SOURCE_SCHEMA,
 			preset: Type.Optional(Type.Union([Type.Literal("log_outcome"), Type.Literal("relevance"), Type.Literal("agent_turn"), Type.Literal("progress"), Type.Literal("md_quality")])),
@@ -1066,7 +1065,6 @@ export default function (pi: ExtensionAPI): void {
 		description:
 			"Written briefing over a directory too large to read: the sensor ranks, a reader subagent reads the mandatory list and reports what matters and what it did not confirm.",
 		promptSnippet: "Breadth-then-depth briefing over many files: sensor ranks, a subagent reads and writes",
-		promptGuidelines: ["Use sensor_probe when a directory is too large to read yourself and you need a written answer, not labels; it returns a briefing with the files that matter and the unconfirmed parts. Use the `sensor` tool when labels or a ranking are enough."],
 		parameters: Type.Object({
 			path: Type.Optional(Type.String({ description: "Directory or file to probe (required unless `task` is given)" })),
 			goal: Type.Optional(Type.String({ description: "The question, in one line" })),
@@ -1095,7 +1093,6 @@ export default function (pi: ExtensionAPI): void {
 		namespace: { name: "sensor", description: "Rarely called directly: the raw window of one session turn, a timeline over dated files, calibration against labelled sets" },
 		description: "Print the raw entries of one turn of a pi session transcript (user text, assistant texts, tool calls with arguments, tool results): what you read to verify a label or a claim that the sensor made about a turn. Give a turn number or a start timestamp.",
 		promptSnippet: "Raw entries of one session turn, for verifying sensor labels by reading",
-		promptGuidelines: ["Use sensor_window to verify every flagged turn of a sensor pass with preset agent_turn before reporting it: read the raw turn and quote the line that confirms or refutes the label."],
 		outputSchema: Type.Object({ session: Type.String(), turns: Type.Array(Type.Object({ turn: Type.Number(), start: Type.String(), stop: Type.String() })), text: Type.String() }),
 		parameters: Type.Object({
 			session: Type.String({ description: "Session file or a directory of *.jsonl session files" }),
@@ -1122,7 +1119,6 @@ export default function (pi: ExtensionAPI): void {
 		label: "Sensor progress",
 		description: "Deterministic audit of a session against its repository: every turn's window, stop reason, commits, files by kind and the declared artifact; finds streaks without progress. No model calls.",
 		promptSnippet: "Turn-by-turn progress audit from git and declared progress lines; finds streaks without a declared artifact",
-		promptGuidelines: ["Use sensor_progress every few turns of a /goal run and before reporting completion: when it shows a streak of turns without a declared artifact kind at or above the threshold, self-correct or goal_wait as the goal discipline says."],
 		outputSchema: Type.Object({ turns: Type.Number(), commits: Type.Number(), declared_kinds: Type.Array(Type.String()), threshold: Type.Number(), streaks: Type.Array(Type.Object({ from_turn: Type.Number(), to_turn: Type.Number(), length: Type.Number(), breaches_threshold: Type.Boolean(), artifacts: Type.Array(Type.String()) })), rows: Type.Array(Type.Any()), text: Type.String() }),
 		parameters: Type.Object({
 			session: Type.Optional(Type.String({ description: "Session file or directory; default: the current session" })),
@@ -1173,7 +1169,6 @@ export default function (pi: ExtensionAPI): void {
 		description:
 			"Rank the top-level directories of a large tree by relevance to a question (stratified sample, one sensor pass); run it before sensor_probe.",
 		promptSnippet: "Rank the directories of a large tree by relevance to a question (stratified sample, one sensor pass)",
-		promptGuidelines: ["Use sensor_navigate before sensor_probe when the target is a whole repository with many directories; probe only the top two or three it returns."],
 		parameters: Type.Object({
 			path: Type.String({ description: "Root directory" }),
 			goal: Type.String({ description: "The question, in one line" }),
@@ -1195,7 +1190,6 @@ export default function (pi: ExtensionAPI): void {
 		description:
 			"Label or score many dated files with one sensor pass and get the period-by-label table straight from the tool (ISO weeks or months): counts per label per period, mean score per period, true-counts per period for bool questions plus the list of durable (true) items. Dates come from the file name, the first date in the content, or the modification time. For logs, transcripts and message dumps written one record per file.",
 		promptSnippet: "Period x label timeline over dated files, one sensor pass, no script post-processing",
-		promptGuidelines: ["Use sensor_timeline for corpora written one record per file (logs, messages, turns): it returns the timeline table itself. Match the sampling of an earlier plain sensor run to reuse its cached answers."],
 		parameters: Type.Object({
 			paths: Type.Array(Type.String(), { description: "Files, one record each" }),
 			questions: Type.Optional(Type.Record(Type.String(), QuestionSchema)),

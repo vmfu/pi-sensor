@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.4 - 2026-12-08
+
+Prompt diet, duplicate rules: every `promptGuidelines` bullet that repeated a section or the work system removed (one rule, one home) — the sensor section keeps the method and gains the sensor_progress cadence (every few turns of a goal run and before completion); the `<rules>` section of the prompt shrank by about 2 300 chars across packages.
+
 ## 0.4.3 - 2026-12-08
 
 - `sensor_ask` (exposure `codemode`, namespace `sensor`): the sensor engine with a custom question set — the direct `sensor` tool carries presets only and no longer declares the question schema (3 156 → about 1 300 chars). The source and options schemas are module constants shared by both tools; nothing looks up the registry at registration (a first version did and broke the extension's load — caught by the tool-choice regression and the SDK smoke). 20 assertions in `test/split.test.mjs`.
