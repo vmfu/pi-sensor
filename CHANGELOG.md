@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2 - 2026-12-08
+
+Prompt diet (fixed per-request overhead of the harness, measured by pi-setup scripts/prompt-size.mjs): tool descriptions to two sentences; parameter description strings to their first sentence (schemas untouched); `sensor_window`, `sensor_timeline` and `sensor_calibrate` are `exposure: "codemode"` under the namespace `sensor` — callable from codemode scripts, listed by codemode, not declared to the model (the model was declared 34 tools, 29 889 chars; after the diet across packages 22 tools, 18 340 chars). Tool-choice regression 10/10 before and after.
+
 ## 0.4.1 - 2026-12-07
 
 - `sensor_calibrate` tool: the calibration sets as a tool (per-label accuracy, misses with the model's answer, mean score per label and, when the label means are monotonic, the midpoints between adjacent labels as thresholds); sets may use `splitBy: heading` with section ids in `id` (matched by file and line when a heading differs in invisible characters); the set's paths are de-duplicated and the item cap raised (a set that lists one file many times was cut at 500).
