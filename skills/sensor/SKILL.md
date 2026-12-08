@@ -1,6 +1,6 @@
 ---
 name: sensor
-description: Typed labels and scores over many files, session transcripts or images with a cheap decision model, and the instruments around them. Use when dozens of items must be classified or ranked at once, when an agent session transcript must be audited (conduct per turn, progress from git), when a large tree needs a written briefing from a reader subagent, or when a sensor label has to be read correctly before it is reported.
+description: Typed labels and scores over many files, transcripts or images with a cheap decision model, and the reader subagent that verifies — for breadth, never depth.
 ---
 
 # Sensor
