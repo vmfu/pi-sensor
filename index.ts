@@ -978,6 +978,34 @@ const SENSOR_SECTION = [
 	"- sensor_progress for the deterministic progress audit of a session; sensor_window to read one raw turn.",
 	"- Ground-truth a few items before trusting a new question; relevance scores are a ranking, not an absolute. The `sensor` skill has the method.",
 ].join(String.fromCharCode(10));
+/** The sensor's source and options schemas, shared by the direct `sensor` tool and the codemode-only `sensor_ask`. */
+const SENSOR_SOURCE_SCHEMA = Type.Object({
+		paths: Type.Array(Type.String(), { description: "Files or directories (absolute or relative to cwd)" }),
+		include: Type.Optional(Type.String({ description: "Regex on the path, e.g. '\\.log$'" })),
+		exclude: Type.Optional(Type.String({ description: "Regex on the path to skip, e.g. 'llama|vendored'" })),
+		recursive: Type.Optional(Type.Boolean()),
+		sample: Type.Optional(Type.Union([Type.Literal("headTail"), Type.Literal("full"), Type.Literal("smart")])),
+		head: Type.Optional(Type.Number()),
+		tail: Type.Optional(Type.Number()),
+		maxChars: Type.Optional(Type.Number()),
+		images: Type.Optional(Type.Boolean({ description: "Treat image files as images (default true)" })),
+		convert: Type.Optional(Type.Union([Type.Literal("auto"), Type.Literal("off")], { description: "Convert files the model cannot read as text or image (pdf, docx, archives, databases," })),
+		maxItems: Type.Optional(Type.Number()),
+		splitBy: Type.Optional(Type.Union([Type.Literal("heading")], { description: "Markdown files become one item per section (ATX headings); ids are path#heading@line" })),
+		repo: Type.Optional(Type.String({ description: "Repositories (comma-separated) for commit verification when session transcripts are" })),
+	})
+const SENSOR_OPTIONS_SCHEMA = Type.Optional(
+		Type.Object({
+			model: Type.Optional(Type.String({ description: "provider/id, default openrouter/perplexity/pplx-decider-v1.3:free" })),
+			goal: Type.Optional(Type.String({ description: "The question for preset relevance" })),
+			batch: Type.Optional(Type.Number({ description: "Text items per call, default 8" })),
+			minConfidence: Type.Optional(Type.Number({ description: "Items below this are listed as low confidence, default 0.6" })),
+			cache: Type.Optional(Type.Boolean()),
+			top: Type.Optional(Type.Number({ description: "Ranking length for score questions, default 15" })),
+			list: Type.Optional(Type.Union([Type.Literal("none"), Type.Literal("other"), Type.Literal("all")], { description: "Which labels list their files: other (default), all (classification briefings), none" })),
+		}),
+	)
+
 export default function (pi: ExtensionAPI): void {
 	piRef = pi;
 	pi.on("before_agent_start", (event) => {
@@ -994,34 +1022,9 @@ export default function (pi: ExtensionAPI): void {
 		promptSnippet: "Typed labels/scores over many files or images in one call (log triage, relevance ranking)",
 		promptGuidelines: ["Use sensor for breadth: labelling or ranking dozens of files at once. It never returns free text; for extraction use grep or read. Narrow a directory with a `source.include` regex, skip vendored or generated trees with `source.exclude`, and descend with `source.recursive`. For a classification pass `options.list: 'all'` to see the files behind every label."],
 		parameters: Type.Object({
-			source: Type.Object({
-				paths: Type.Array(Type.String(), { description: "Files or directories (absolute or relative to cwd)" }),
-				include: Type.Optional(Type.String({ description: "Regex on the path, e.g. '\\.log$'" })),
-				exclude: Type.Optional(Type.String({ description: "Regex on the path to skip, e.g. 'llama|vendored'" })),
-				recursive: Type.Optional(Type.Boolean()),
-				sample: Type.Optional(Type.Union([Type.Literal("headTail"), Type.Literal("full"), Type.Literal("smart")])),
-				head: Type.Optional(Type.Number()),
-				tail: Type.Optional(Type.Number()),
-				maxChars: Type.Optional(Type.Number()),
-				images: Type.Optional(Type.Boolean({ description: "Treat image files as images (default true)" })),
-				convert: Type.Optional(Type.Union([Type.Literal("auto"), Type.Literal("off")], { description: "Convert files the model cannot read as text or image (pdf, docx, archives, databases," })),
-				maxItems: Type.Optional(Type.Number()),
-				splitBy: Type.Optional(Type.Union([Type.Literal("heading")], { description: "Markdown files become one item per section (ATX headings); ids are path#heading@line" })),
-				repo: Type.Optional(Type.String({ description: "Repositories (comma-separated) for commit verification when session transcripts are" })),
-			}),
-			questions: Type.Optional(Type.Record(Type.String(), QuestionSchema)),
+			source: SENSOR_SOURCE_SCHEMA,
 			preset: Type.Optional(Type.Union([Type.Literal("log_outcome"), Type.Literal("relevance"), Type.Literal("agent_turn"), Type.Literal("progress"), Type.Literal("md_quality")])),
-			options: Type.Optional(
-				Type.Object({
-					model: Type.Optional(Type.String({ description: "provider/id, default openrouter/perplexity/pplx-decider-v1.3:free" })),
-					goal: Type.Optional(Type.String({ description: "The question for preset relevance" })),
-					batch: Type.Optional(Type.Number({ description: "Text items per call, default 8" })),
-					minConfidence: Type.Optional(Type.Number({ description: "Items below this are listed as low confidence, default 0.6" })),
-					cache: Type.Optional(Type.Boolean()),
-					top: Type.Optional(Type.Number({ description: "Ranking length for score questions, default 15" })),
-					list: Type.Optional(Type.Union([Type.Literal("none"), Type.Literal("other"), Type.Literal("all")], { description: "Which labels list their files: other (default), all (classification briefings), none" })),
-				}),
-			),
+			options: SENSOR_OPTIONS_SCHEMA,
 		}),
 		outputSchema: Type.Object({
 			items: Type.Number(), text: Type.Number(), images: Type.Number(), calls: Type.Number(), cached: Type.Number(), ms: Type.Number(), tokens: Type.Number(), errors: Type.Number(), model: Type.String(), batchId: Type.String(),
@@ -1030,6 +1033,29 @@ export default function (pi: ExtensionAPI): void {
 		async execute(_toolCallId, raw, _signal, onUpdate, ctx) {
 			const params = raw as unknown as Params;
 			const result = await runSensor(params, registryOf(ctx), loadConfig(), ctx.cwd, (done, total) => onUpdate?.({ content: [{ type: "text", text: `sensor: ${done}/${total} calls` }], details: { result: "pending" } }));
+			return { content: [{ type: "text", text: result.text }], details: result.details, structuredContent: JSON.parse(JSON.stringify(result.details)) };
+		},
+	});
+	// Custom question sets are a codemode path: the same engine reached from scripts (calibration sets, ad-hoc taxonomies), so the
+	// model's direct `sensor` carries presets only and sheds the question schema from its declaration.
+	pi.registerTool({
+		name: "sensor_ask",
+		label: "Sensor ask",
+		description: "The sensor engine with a custom question set (choice / score / bool per question; exhaustive taxonomies) over the same sources — for codemode scripts: calibration sets and ad-hoc labels.",
+		exposure: "codemode",
+		namespace: { name: "sensor", description: "Codemode-only sensor paths: custom question sets, the raw window of one session turn, a timeline over dated files, calibration against labelled sets" },
+		parameters: Type.Object({
+			source: SENSOR_SOURCE_SCHEMA,
+			questions: Type.Optional(Type.Record(Type.String(), QuestionSchema)),
+			options: SENSOR_OPTIONS_SCHEMA,
+		}),
+		outputSchema: Type.Object({
+			items: Type.Number(), text: Type.Number(), images: Type.Number(), calls: Type.Number(), cached: Type.Number(), ms: Type.Number(), tokens: Type.Number(), errors: Type.Number(), model: Type.String(), batchId: Type.String(),
+			perQuestion: Type.Optional(Type.Any()), ranking: Type.Optional(Type.Array(Type.Any())), low: Type.Optional(Type.Array(Type.Any())), lists: Type.Optional(Type.Any()),
+		}),
+		async execute(_toolCallId, raw, _signal, onUpdate, ctx) {
+			const r = raw as unknown as { source: Params["source"]; questions: Params["questions"]; options: Params["options"] };
+			const result = await runSensor({ source: r.source, questions: r.questions, options: r.options }, registryOf(ctx), loadConfig(), ctx.cwd, (done, total) => onUpdate?.({ content: [{ type: "text", text: `sensor_ask: ${done}/${total} calls` }], details: { result: "pending" } }));
 			return { content: [{ type: "text", text: result.text }], details: result.details, structuredContent: JSON.parse(JSON.stringify(result.details)) };
 		},
 	});

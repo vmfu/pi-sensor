@@ -58,6 +58,8 @@ mod.default(pi);
 assert(typeof tools.sensor?.execute === "function", "sensor tool registered");
 const schema = JSON.stringify(tools.sensor.parameters);
 assert(/md_quality/.test(schema) && /splitBy/.test(schema), "the schema names the md_quality preset and splitBy");
+assert(!/"questions"/.test(JSON.stringify(tools.sensor.parameters)), "sensor: custom questions left the direct declaration (its schema shrank)");
+assert(typeof tools.sensor_ask?.execute === "function" && tools.sensor_ask.exposure === "codemode", "sensor_ask registered as codemode-only");
 
 const agent = mkdtempSync(join(tmpdir(), "sensor-split-agent-"));
 process.env.PI_CODING_AGENT_DIR = agent;
@@ -93,6 +95,9 @@ assert(/importance/.test(JSON.stringify(s.questions)) && /archive/.test(JSON.str
 
 r = await run({}, { cache: false });
 assert(r.structuredContent.items === 1 && r.structuredContent.calls === 1, "without splitBy the file is one item, as before");
+// sensor_ask: the same engine with a custom question set, from codemode
+const ask = await tools.sensor_ask.execute("call", { source: { paths: [file], images: false }, questions: { tone: { type: "choice", instructions: "Tone of the text?", criteria: { warm: "warm", cold: "cold" } } }, options: { model: "fake/decider", cache: false } }, undefined, undefined, ctx);
+assert(ask.structuredContent.items === 1 && ask.structuredContent.rows?.[0]?.answers?.tone?.type === "choice", `sensor_ask runs a custom question set (${JSON.stringify(ask.structuredContent.rows?.[0]?.answers ?? null).slice(0, 80)})`);
 
 // --- the cache: a rerun is served from it; an edit inside one section re-asks that section only
 calls = 0;

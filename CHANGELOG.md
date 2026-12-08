@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3 - 2026-12-08
+
+- `sensor_ask` (exposure `codemode`, namespace `sensor`): the sensor engine with a custom question set — the direct `sensor` tool carries presets only and no longer declares the question schema (3 156 → about 1 300 chars). The source and options schemas are module constants shared by both tools; nothing looks up the registry at registration (a first version did and broke the extension's load — caught by the tool-choice regression and the SDK smoke). 20 assertions in `test/split.test.mjs`.
+
 ## 0.4.2 - 2026-12-08
 
 Prompt diet (fixed per-request overhead of the harness, measured by pi-setup scripts/prompt-size.mjs): tool descriptions to two sentences; parameter description strings to their first sentence (schemas untouched); `sensor_window`, `sensor_timeline` and `sensor_calibrate` are `exposure: "codemode"` under the namespace `sensor` — callable from codemode scripts, listed by codemode, not declared to the model (the model was declared 34 tools, 29 889 chars; after the diet across packages 22 tools, 18 340 chars). Tool-choice regression 10/10 before and after.
