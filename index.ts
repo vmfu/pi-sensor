@@ -1123,7 +1123,7 @@ export default function (pi: ExtensionAPI): void {
 		parameters: Type.Object({
 			session: Type.Optional(Type.String({ description: "Session file or directory; default: the current session" })),
 			repo: Type.Optional(Type.String({ description: "Repository for git data; default: cwd. An empty string omits git data" })),
-			kinds: Type.Optional(Type.String({ description: "Comma-separated artifact kinds that count as progress, from the plan header, e.g" })),
+			kinds: Type.Optional(Type.String({ description: "Comma-separated artifact kinds that count as progress, from the plan header, e.g. 'code,tests'" })),
 			threshold: Type.Optional(Type.Number({ description: "Streak length that counts as a breach, default 3" })),
 		}),
 		async execute(_id, raw, _signal, _onUpdate, ctx) {

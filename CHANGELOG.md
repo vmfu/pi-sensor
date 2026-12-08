@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.6 - 2026-12-08
+
+- `sensor_progress` `kinds`: the description the first-sentence cut of the prompt diet broke on the dot of `e.g.` (`... from the plan header, e.g`) restored: `e.g. 'code,tests'`.
+
 ## 0.4.5 - 2026-12-08
 
 Prompt diet: the sensor skill's description to one sentence.
